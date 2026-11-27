@@ -1,0 +1,11 @@
+{
+  "name": "skywayhero-browser-tests",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node lunch-flow.mjs"
+  },
+  "devDependencies": {
+    "playwright": "1.65.1"
+  }
+}

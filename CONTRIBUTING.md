@@ -2,6 +2,15 @@
 
 How the code is organized and how to work on it. To get the app running first, see [Run it](README.md#run-it) in the README; for how changes reach production, see [Deploy on Railway](README.md#deploy-on-railway).
 
+## Product principles
+
+Every feature is weighed against two rules:
+
+1. **As simple as possible.** Lots of features, or complicated ones, put people off. The lunch planner, for example, sticks to people's preferences, suggested places and voting, plus possibly adding a lunch to a calendar and recurring lunches.
+2. **Low-touch.** The app can't ask or rely on people to interact with it constantly: they open it, get what they need and leave. So no live crowd-sourced data such as line lengths; yes to things like suggest-an-edit and landmark directions, which make a single visit enough.
+
+The backlog is the repository's GitHub issues. Each feature issue has a "Keep it simple" section listing what is deliberately left out.
+
 ## What's where
 
 | Feature | Pattern | Code |
@@ -71,6 +80,71 @@ The database has two kinds of SQL. **Migrations** (`sql/migrations/`) change tab
 
 Helpers worth knowing when writing pages: `internal.h()` escapes everything user-supplied (format and `||` don't). `internal.page()` / `internal.respond()` wrap a fragment in the layout. `internal.flash()` shows a toast, and `internal.reject()` shows an error toast without swapping anything. `internal.redirect()` sends `HX-Redirect`.
 
+## Testing
+
+- **`scripts/smoke`:** every page renders and sign-in works. Needs the sample data. Run it after any change.
+- **`tests/browser`:** two browsers plan one lunch: search as you type, join from the link, live updates over SSE, voting, a toast, deciding, a review. Run it after changing pages, htmx attributes, `static/`, Caddy or Mercure. Set up once with `cd tests/browser && npm install && npx playwright install chromium`, then `npm test` (`BASE=…` for another address, `SCREENSHOTS=shots` to save screenshots). It adds a lunch plan and a review; `scripts/reset --yes` cleans up.
+- **`tests/railway-sim/compose.yml`:** the Railway setup on your machine: images only, `*.railway.internal` names, `lost+found` in the volume, plain HTTP on port 8081. Use it after changing the Dockerfiles, `scripts/db-start.sh`, `scripts/initdb.sh`, `scripts/migrate.sh` or the Caddy config. Instructions are at the top of the file.
+- **Restructuring SQL** without meaning to change behaviour: save `docker compose exec -T db pg_dump -U postgres -s --no-owner postgres` before, run `scripts/reset --yes`, dump again and diff. The dumps should match.
+- **Routing or database startup changes:** also start the read replicas (below) and run the smoke checks against them.
+
+There is no CI yet (#12).
+
+## Design decisions
+
+- **No app server.** PostgreSQL holds the data, the logic and the HTML; PostgREST and Caddy only move HTTP in and out.
+- **Lunch plans are event-sourced.** Commands append to `data.events`, a trigger keeps the `data.lunch_*` tables current, and the activity feed reads the events. `internal.rebuild_lunch_projections()` rebuilds the tables from the events.
+- **Render on write, refetch on change.** A command returns the updated fragment to the person who acted. Everyone else gets an SSE event that only says "changed" and refetches through PostgREST, so permissions still apply. Topics are plan ids (`lunch/<id>`), not share codes, so a topic name gives nothing away.
+- **Numbered migrations for tables, everything else re-created, in one transaction.** `scripts/migrate.sh` is hand-written because migration tools run each migration in its own transaction and don't handle re-created code. Views and policies are dropped before migrations so a migration can change any column.
+- **The database migrates itself on start,** so on Railway a push is a deploy and nobody has to run anything.
+- **One file per endpoint, named after its URL:** `/rpc/lunch_vote` is `sql/api/lunch/vote.sql`.
+- **Cross-cutting HTTP lives in Caddy:** friendly URLs, the session cookie → `Authorization` header, `Accept: text/html`, 401 → sign-in, and the `wrote=1` cookie for reading your own writes with replicas. No endpoint can forget them.
+- **Sessions are JWTs signed in SQL** with pgcrypto's `hmac()` (`internal.jwt_sign`; pgjwt isn't in the image), kept in an HttpOnly cookie.
+
+## Pitfalls
+
+Things that cost time while building this, with PostgreSQL 17, PostgREST 16.6, Mercure 1.1.6 on Caddy 2.11 and pg_net 0.20.5.
+
+**SQL**
+- A `language sql` function is checked against what it references when it is created; plpgsql isn't. That is why `sql/code.sql` loads views and `lib/` before `components/` and `api/`.
+- In `format()`, a literal `%` must be written `%%`.
+- The string `'$$'` inside a `$$`-quoted function body ends the body. Use another tag, `$fn$ … $fn$`, as `sql/api/business/edit.sql` does.
+- In plpgsql, parameters and variables shadow column names. Qualify parameters with the function name (`place.slug`) and avoid variable names such as `rows` or `name`.
+- `internal.h(null)` is null, so `coalesce('<p>' || internal.h(x) || '</p>', '')` leaves out the paragraph when `x` is null. `format()` prints null as an empty string.
+- A `select *` view keeps the column list it had when it was created, which is why views are re-created on every migrate.
+
+**PostgREST**
+- Form fields and query parameters must match the function's parameter names exactly; an extra or missing one is a 404 ("function not found"). htmx sends the enclosing form's fields with every non-GET request, so a button that posts to a different function must sit outside the form (like "Delete my review").
+- Form values arrive as text. An empty field for an `int` parameter is an error, so optional numbers are `text` parameters read with `nullif(x, '')::int`.
+- Don't name function parameters after reserved query parameters (`select`, `order`, `limit`, `offset` and the like). `from` and `to` are awkward in SQL, hence `start` and `dest` in `api.route`.
+- GET runs in a read-only transaction: page functions are `stable` and never write; commands are POST.
+- `Accept: */*`, which htmx sends, gets JSON back. Caddy forces `Accept: text/html` on `/rpc/*`, so an endpoint that returns anything else (an `.ics` file, say) needs an exception.
+- Calling a members-only function anonymously is a 401, which Caddy turns into a redirect to sign-in. A signed-in caller without permission gets a 403.
+- The session token's `sub` claim is a string (`internal.start_session`), as the JWT spec requires; keep it that way.
+
+**htmx**
+- Send one `HX-Trigger` header per response, with ASCII text (it's a header value). `internal.flash()` does this.
+- `internal.reject()` adds `HX-Reswap: none` so that an error toast doesn't wipe the element the request was going to replace.
+
+**Mercure and pg_net**
+- Publisher tokens must be RFC 9068 access tokens: header `typ: at+jwt`; claims `iss` (the issuer in the Caddyfile), `aud` (the exact hub URL Postgres calls), `exp`, and topic grants in `authorization_details`. The older `mercure.publish` claim and the `publisher_jwt` directive only work in compatibility mode. `internal.mercure_token()` makes a fresh token for each publish.
+- Browsers subscribe with `?match=<topic>`; `?topic=` is rejected.
+- The hub snippet is imported into two site blocks, so it needs a `name`. Handlers with the same name share one hub.
+- Mercure sends a heartbeat comment every 40 seconds.
+- Mercure only accepts form-encoded publishes and `net.http_post` only sends JSON, so `internal.publish` inserts into `net.http_request_queue` directly. That needs `select net.wake()` afterwards, or the worker never sends the request.
+- pg_net grants its schema to PUBLIC, including queued requests and their Authorization headers. `sql/migrations/0001_initial.sql` revokes that.
+
+**Caddy**
+- `handle` blocks run before `route` blocks, so the Mercure hub is in a `handle`; in a `route`, the catch-all 404 would hide it.
+- The cookie → `Authorization` copy only applies to `/rpc/*`. On the hub's path, Mercure would try to validate the session token as a subscriber token and refuse the connection.
+- Don't compress the SSE path (`@compress not path /.well-known/mercure*`).
+
+**Docker and Compose**
+- In a folded YAML block (`>`), a more-indented line keeps its newline, so a continuation line runs as its own command. The replica commands use a literal block (`|`) with `\` continuations.
+- `pg_basebackup -C` fails when an interrupted first try already created the replication slot; the replica command retries without `-C`.
+- The postgres image stops containers with SIGINT (fast shutdown). `scripts/db-start.sh` turns SIGTERM into SIGINT too: a SIGTERM (smart shutdown) waits for PostgREST's pooled connections to close and ends up killed.
+- The db image's entrypoint is `db-start`. Any command other than `postgres`, such as a replica's clone-then-start script, goes straight to the official entrypoint without migrating.
+
 ## Read replicas (CQRS)
 
 ```sh
@@ -81,7 +155,7 @@ This adds two streaming replicas, each with its own PostgREST, and switches Cadd
 
 ## Deploy on Railway
 
-Railway runs each container as its own service. It doesn't run `docker-compose.yml`, and it terminates HTTPS at its edge. The images carry everything they need (`db/Dockerfile` copies in `sql/`; `caddy/Dockerfile` copies in the Caddyfile and `static/`). The database migrates every time it starts, so pushing to GitHub redeploys the database and new migrations and code go live. Mailpit is replaced by Resend. The read-replica setup ([CONTRIBUTING.md](CONTRIBUTING.md#read-replicas-cqrs)) is not covered.
+Railway runs each container as its own service. It doesn't run `docker-compose.yml`, and it terminates HTTPS at its edge. The images carry everything they need (`db/Dockerfile` copies in `sql/`; `caddy/Dockerfile` copies in the Caddyfile and `static/`). The database migrates every time it starts, so pushing to GitHub redeploys the database and new migrations and code go live. Mailpit is replaced by Resend. The read-replica setup (above) is not covered.
 
 1. **Shared variables.** Push the repo to GitHub and create a Railway project. In Project Settings → Shared Variables, add `JWT_SECRET`, `AUTHENTICATOR_PASSWORD`, `MERCURE_PUBLISHER_JWT_KEY` and `MERCURE_SUBSCRIBER_JWT_KEY`, each a long random value (`openssl rand -hex 32`).
 2. **Create three empty services** from the GitHub repo or an image, named exactly `db`, `postgrest` and `caddy`, so the references below resolve. Set every variable before the database's first deploy: it copies them into `private.secrets` only when the volume is new.
@@ -134,6 +208,14 @@ After launch:
 - **Email:** without a working Resend key, the outbox retries each message 5 times and gives up. The rest of the app is unaffected.
 - **Errors:** PostgREST's JSON error messages reach the browser as toasts. That's useful in development; on a public site, catch errors in functions and return friendly HTML instead.
 - **Elsewhere** (a VPS with Docker): set `SITE_ADDRESS` and `APP_ORIGIN` in `.env` to your domain and run the compose file. Caddy gets certificates itself.
+
+What a push looks like: Railway rebuilds only the services whose watch paths changed. `postgrest` never redeploys on a push, since it runs a public image. If a build fails, nothing changes.
+
+- **`db`:** Railway won't run two containers on one volume, so there's a short outage. The old container gets a fast shutdown and PostgREST answers 503 while it reconnects. The new container starts Postgres and migrates; schema and code switch together at commit, and requests that touch the tables wait on the migration's locks for that moment.
+- **`caddy`:** no volume, so a normal handoff. Open SSE connections reconnect to the new container. An event published during the switch can be missed, so a lunch page may stay stale until its next change.
+- **Both in one push:** they deploy in parallel, in no particular order. A new Caddy route to a new endpoint can 404 until the database has migrated.
+- **Rolling back** a deploy brings back the old code but not the old schema, because there are no down migrations. That's safe when migrations only add things: add first, and remove in a later deploy once nothing uses the old thing.
+- **Why the dashboard and not config files:** Railway's per-service `railway.toml`/`railway.json` is deprecated (read until 2027-01-01), and its replacement, `.railway/railway.ts`, has no documented Dockerfile-path setting yet.
 
 ## Sample data
 
