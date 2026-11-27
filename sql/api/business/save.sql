@@ -1,0 +1,59 @@
+-- POST /rpc/business_save  Admin saves a place.
+
+create or replace function api.business_save(
+  id text, version text, name text, slug text, building_id bigint, category_id bigint,
+  level text, suite text, price text, description text, tags text, hours_note text, phone text, website text
+) returns api."text/html"
+language plpgsql as $$
+declare
+  s        text := coalesce(nullif(internal.slugify(business_save.slug), ''), internal.slugify(business_save.name));
+  new_slug text;
+begin
+  if not internal.is_admin() then
+    return '<p class="error">Only admins can edit places.</p>';
+  elsif trim(business_save.name) = '' or s = '' then
+    return '<p class="error">A name is required.</p>';
+  elsif business_save.website <> '' and internal.safe_url(business_save.website) is null then
+    return '<p class="error">The website must start with http:// or https://</p>';
+  end if;
+
+  begin
+    if business_save.id = '' then
+      insert into data.businesses (slug, building_id, category_id, name, level, suite, price,
+                                   description, tags, hours_note, phone, website)
+      values (s, business_save.building_id, business_save.category_id, trim(business_save.name),
+              coalesce(nullif(business_save.level, '')::smallint, 2),
+              nullif(trim(business_save.suite), ''), nullif(business_save.price, '')::smallint,
+              nullif(trim(business_save.description), ''), nullif(trim(business_save.tags), ''),
+              nullif(trim(business_save.hours_note), ''), nullif(trim(business_save.phone), ''),
+              nullif(trim(business_save.website), ''))
+      returning businesses.slug into new_slug;
+    else
+      -- Optimistic concurrency: only update the version this form was rendered from.
+      update data.businesses b set
+        slug        = s,
+        building_id = business_save.building_id,
+        category_id = business_save.category_id,
+        name        = trim(business_save.name),
+        level       = coalesce(nullif(business_save.level, '')::smallint, 2),
+        suite       = nullif(trim(business_save.suite), ''),
+        price       = nullif(business_save.price, '')::smallint,
+        description = nullif(trim(business_save.description), ''),
+        tags        = nullif(trim(business_save.tags), ''),
+        hours_note  = nullif(trim(business_save.hours_note), ''),
+        phone       = nullif(trim(business_save.phone), ''),
+        website     = nullif(trim(business_save.website), ''),
+        version     = b.version + 1
+       where b.id = business_save.id::bigint and b.version = business_save.version::int
+      returning b.slug into new_slug;
+      if new_slug is null then
+        return '<p class="error">Someone else saved this place while you were editing. <a href="">Reload</a> to see their changes, then try again.</p>';
+      end if;
+    end if;
+  exception when unique_violation then
+    return '<p class="error">Another place already uses that URL name.</p>';
+  end;
+
+  perform internal.redirect('/places/' || new_slug);
+  return '';
+end $$;

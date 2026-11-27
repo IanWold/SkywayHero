@@ -1,0 +1,115 @@
+# CQRS with streaming replication: two read replicas, each with its own PostgREST.
+# Caddy sends commands (POST) to the primary and queries (GET) to the replicas.
+#
+#   docker compose -f docker-compose.yml -f docker-compose.replicas.yml up
+#
+# Replicas clone the primary on first start. After a migration, restart the
+# replica PostgRESTs (they can't LISTEN, so they miss `notify pgrst`):
+#   docker compose -f docker-compose.yml -f docker-compose.replicas.yml restart postgrest-replica-1 postgrest-replica-2
+
+x-replica: &replica
+  build: { context: ., dockerfile: db/Dockerfile }
+  image: skywayhero/postgres:17
+  user: postgres
+  environment:
+    PGPASSWORD: ${REPLICATION_PASSWORD}
+  depends_on:
+    db:
+      condition: service_healthy
+  healthcheck:
+    test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "postgres"]
+    interval: 2s
+    timeout: 3s
+    retries: 60
+
+x-replica-postgrest: &replica-postgrest
+  image: postgrest/postgrest:v16.6
+  environment: &replica-postgrest-env
+    PGRST_DB_SCHEMAS: api
+    PGRST_DB_ANON_ROLE: web_anon
+    PGRST_JWT_SECRET: ${JWT_SECRET}
+    PGRST_DB_CHANNEL_ENABLED: "false"          # replicas can't LISTEN
+    PGRST_ADMIN_SERVER_PORT: "3001"
+    PGRST_OPENAPI_MODE: disabled
+
+services:
+  db:
+    # Synchronous replication is opt-in per transaction (api.lunch_decide sets
+    # synchronous_commit = remote_apply). ANY 2 of 2 means every replica has
+    # applied the change, and that such commits wait while a replica is down.
+    command: >
+      postgres
+        -c shared_preload_libraries=pg_net,pg_cron
+        -c cron.database_name=postgres
+        -c "synchronous_standby_names=ANY 2 (replica_1, replica_2)"
+        -c synchronous_commit=local
+    # (replaces the image's CMD, so it repeats the preload flags from db/Dockerfile)
+
+  db-replica-1:
+    <<: *replica
+    # A literal block (|): in a folded block (>) the more-indented continuation
+    # line would keep its newline and run as a separate command.
+    command:
+      - bash
+      - -c
+      - |
+        clone() {
+          pg_basebackup -d "host=db user=replicator application_name=replica_1" \
+            -D /var/lib/postgresql/data -R -X stream -S replica_1 "$$@"
+        }
+        if [ ! -s /var/lib/postgresql/data/PG_VERSION ]; then
+          # -C creates the slot; if an interrupted first try already made it, reuse it
+          until clone -C || clone; do sleep 2; done
+          chmod 0700 /var/lib/postgresql/data
+        fi
+        exec postgres
+    volumes:
+      - replica1:/var/lib/postgresql/data
+
+  db-replica-2:
+    <<: *replica
+    # A literal block (|): in a folded block (>) the more-indented continuation
+    # line would keep its newline and run as a separate command.
+    command:
+      - bash
+      - -c
+      - |
+        clone() {
+          pg_basebackup -d "host=db user=replicator application_name=replica_2" \
+            -D /var/lib/postgresql/data -R -X stream -S replica_2 "$$@"
+        }
+        if [ ! -s /var/lib/postgresql/data/PG_VERSION ]; then
+          # -C creates the slot; if an interrupted first try already made it, reuse it
+          until clone -C || clone; do sleep 2; done
+          chmod 0700 /var/lib/postgresql/data
+        fi
+        exec postgres
+    volumes:
+      - replica2:/var/lib/postgresql/data
+
+  postgrest-replica-1:
+    <<: *replica-postgrest
+    environment:
+      <<: *replica-postgrest-env
+      PGRST_DB_URI: postgres://authenticator:${AUTHENTICATOR_PASSWORD}@db-replica-1:5432/postgres
+    depends_on:
+      db-replica-1:
+        condition: service_healthy
+
+  postgrest-replica-2:
+    <<: *replica-postgrest
+    environment:
+      <<: *replica-postgrest-env
+      PGRST_DB_URI: postgres://authenticator:${AUTHENTICATOR_PASSWORD}@db-replica-2:5432/postgres
+    depends_on:
+      db-replica-2:
+        condition: service_healthy
+
+  caddy:
+    environment:
+      POSTGREST_ROUTING: replicas
+    depends_on: [postgrest, postgrest-replica-1, postgrest-replica-2]
+
+volumes:
+  replica1:
+  replica2:

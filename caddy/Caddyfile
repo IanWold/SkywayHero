@@ -1,0 +1,106 @@
+# SkywayHero: HTTPS, static files, friendly URLs -> PostgREST RPC, Mercure hub.
+
+# Mercure hub, shared by the public site and the internal publish endpoint.
+# A `handle` (not `route`): handle blocks run before route blocks, so a route
+# here would be shadowed by the catch-all 404 handle below.
+(mercure_hub) {
+	handle /.well-known/mercure* {
+		mercure {
+			name skyway
+			# Postgres signs short-lived publisher tokens with iss = skywayhero-db
+			# (internal.publish). Browsers subscribe anonymously.
+			issuer skywayhero-db {
+				publisher {
+					jwt {env.MERCURE_PUBLISHER_JWT_KEY} HS256
+				}
+				subscriber {
+					jwt {env.MERCURE_SUBSCRIBER_JWT_KEY} HS256
+				}
+			}
+			anonymous
+		}
+	}
+}
+
+# PostgREST answers 401 when the JWT has expired or an anonymous visitor calls a
+# members-only function: clear the cookie and send them to sign in.
+(postgrest_errors) {
+	@unauthorized status 401
+	handle_response @unauthorized {
+		header Set-Cookie "jwt=; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=0"
+		@htmx header HX-Request true
+		handle @htmx {
+			header HX-Redirect "/login"
+			respond 204
+		}
+		handle {
+			redir * "/login?next={http.request.orig_uri.path}" 303
+		}
+	}
+}
+
+{$SITE_ADDRESS:localhost} {
+	# SSE must not be buffered by compression
+	@compress not path /.well-known/mercure*
+	encode @compress zstd gzip
+
+	header {
+		X-Content-Type-Options nosniff
+		Referrer-Policy strict-origin-when-cross-origin
+		X-Frame-Options DENY
+		-Server
+	}
+
+	import mercure_hub
+
+	handle_path /static/* {
+		header Cache-Control "public, max-age=300"
+		root * /srv/static
+		file_server
+	}
+
+	# Friendly routes -> RPC functions (query strings are kept)
+	rewrite / /rpc/home
+	rewrite /places /rpc/places
+	rewrite /buildings /rpc/buildings
+	rewrite /route /rpc/route
+	rewrite /lunch /rpc/lunch_home
+	rewrite /login /rpc/login_page
+	rewrite /signup /rpc/signup_page
+	rewrite /account /rpc/account
+	rewrite /admin/places/new /rpc/business_edit
+
+	@place path_regexp place ^/places/([a-z0-9-]+)$
+	rewrite @place /rpc/place?slug={re.place.1}
+	@building path_regexp building ^/buildings/([a-z0-9-]+)$
+	rewrite @building /rpc/building?slug={re.building.1}
+	@lunch path_regexp lunch ^/lunch/([a-z0-9]+)$
+	rewrite @lunch /rpc/lunch?code={re.lunch.1}
+	@admin_place path_regexp admin_place ^/admin/places/([a-z0-9-]+)$
+	rewrite @admin_place /rpc/business_edit?slug={re.admin_place.1}
+
+	# Everything under /rpc/ goes to PostgREST: one primary (default), or
+	# commands to the primary and queries to replicas (POSTGREST_ROUTING=replicas).
+	handle /rpc/* {
+		# The session JWT lives in an HttpOnly cookie; PostgREST reads the header.
+		# Only when the cookie exists, so anonymous requests stay anonymous, and
+		# only here: Mercure would try to validate it as a subscriber token.
+		@authed header_regexp Cookie (^|;\s*)jwt=
+		request_header @authed Authorization "Bearer {http.request.cookie.jwt}"
+
+		# Every api function returns api."text/html". PostgREST answers Accept: */*
+		# (what htmx's requests send) with JSON, so ask for HTML explicitly.
+		request_header Accept "text/html"
+		import routing/{$POSTGREST_ROUTING:primary}.caddy
+	}
+
+	# Anything not listed is 404, including PostgREST's OpenAPI description.
+	handle {
+		respond "Not found" 404
+	}
+}
+
+# Internal publish endpoint for Postgres (pg_net); only matches Host: caddy.
+http://caddy {
+	import mercure_hub
+}

@@ -1,0 +1,84 @@
+# SkywayHero: Postgres holds the data, the logic and the HTML; PostgREST turns
+# HTTP into function calls; Caddy does HTTPS, static files, friendly URLs and SSE.
+#
+#   scripts/setup        # writes .env with fresh secrets
+#   docker compose up    # https://localhost  (mail: http://localhost:8025)
+#
+# scripts/initdb.sh builds the database (scripts/migrate.sh) when the db volume is
+# first created. See CONTRIBUTING.md for the replica setup (docker-compose.replicas.yml).
+
+name: skywayhero
+
+services:
+  db:
+    build: { context: ., dockerfile: db/Dockerfile }
+    image: skywayhero/postgres:17
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?run scripts/setup first}
+      # read by scripts/initdb.sh at database creation
+      AUTHENTICATOR_PASSWORD: ${AUTHENTICATOR_PASSWORD}
+      REPLICATION_PASSWORD: ${REPLICATION_PASSWORD}
+      JWT_SECRET: ${JWT_SECRET}
+      MERCURE_PUBLISHER_JWT_KEY: ${MERCURE_PUBLISHER_JWT_KEY}
+      MAIL_PROVIDER: ${MAIL_PROVIDER:-mailpit}
+      MAIL_FROM: ${MAIL_FROM:-lunch@skywayhero.test}
+      RESEND_API_KEY: ${RESEND_API_KEY:-}
+      APP_ORIGIN: ${APP_ORIGIN:-https://localhost}
+      SEED: ${SEED:-true}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      # the image has its own copy; these mounts make edits visible without a rebuild
+      - ./sql:/sql:ro
+      - ./scripts/initdb.sh:/docker-entrypoint-initdb.d/initdb.sh:ro
+      - ./scripts/migrate.sh:/usr/local/bin/migrate:ro
+    healthcheck:
+      # TCP only answers once init scripts are done (the init server is socket-only)
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "postgres"]
+      interval: 2s
+      timeout: 3s
+      retries: 60
+
+  postgrest:
+    image: postgrest/postgrest:v16.6
+    environment:
+      PGRST_DB_URI: postgres://authenticator:${AUTHENTICATOR_PASSWORD}@db:5432/postgres
+      PGRST_DB_SCHEMAS: api
+      PGRST_DB_ANON_ROLE: web_anon
+      PGRST_JWT_SECRET: ${JWT_SECRET}          # at least 32 characters
+      PGRST_DB_CHANNEL_ENABLED: "true"         # lets NOTIFY reload the schema cache
+      PGRST_ADMIN_SERVER_PORT: "3001"          # /ready and /live health checks
+      PGRST_OPENAPI_MODE: disabled
+      PGRST_SERVER_HOST: "*6"                  # listen on [::], which takes IPv4 too
+    depends_on:
+      db:
+        condition: service_healthy
+
+  caddy:
+    build: { context: ., dockerfile: caddy/Dockerfile }   # Caddy with the Mercure module
+    image: skywayhero/caddy
+    environment:
+      SITE_ADDRESS: ${SITE_ADDRESS:-localhost}
+      POSTGREST_ROUTING: primary
+      MERCURE_PUBLISHER_JWT_KEY: ${MERCURE_PUBLISHER_JWT_KEY}
+      MERCURE_SUBSCRIBER_JWT_KEY: ${MERCURE_SUBSCRIBER_JWT_KEY}
+    ports:
+      - "${HTTP_PORT:-80}:80"
+      - "${HTTPS_PORT:-443}:443"
+    volumes:
+      # the image has its own copy; these mounts make edits visible without a rebuild
+      - ./caddy:/etc/caddy:ro
+      - ./static:/srv/static:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on: [postgrest]
+
+  # Development mail catcher: the outbox sends here unless MAIL_PROVIDER=resend.
+  mailpit:
+    image: axllent/mailpit:v1.34.0
+    ports:
+      - "127.0.0.1:${MAILPIT_PORT:-8025}:8025"
+
+volumes:
+  pgdata:
+  caddy_data:
+  caddy_config:

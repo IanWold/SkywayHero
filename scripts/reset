@@ -1,0 +1,21 @@
+#!/usr/bin/env bash
+# Deletes all SkywayHero volumes (database, replicas, certificates) and starts
+# fresh, so scripts/initdb.sh builds the database again. All data is lost.
+#
+#   scripts/reset --yes              # single database
+#   REPLICAS=1 scripts/reset --yes   # with the two read replicas
+set -euo pipefail
+cd "$(dirname "$0")/.."
+
+if [ "${1:-}" != "--yes" ]; then
+  echo "This deletes all SkywayHero data (database volumes). Run: scripts/reset --yes"
+  exit 1
+fi
+
+# Always take down the replica services too, so their volumes (and the primary's
+# replication slots for them) don't outlive a switch back to one database.
+docker compose -f docker-compose.yml -f docker-compose.replicas.yml down -v --remove-orphans
+
+files=(-f docker-compose.yml)
+[ -n "${REPLICAS:-}" ] && files+=(-f docker-compose.replicas.yml)
+docker compose "${files[@]}" up -d --build

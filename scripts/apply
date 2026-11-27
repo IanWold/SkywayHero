@@ -1,0 +1,38 @@
+#!/usr/bin/env bash
+# Brings the running database up to date and refreshes PostgREST.
+#
+#   scripts/apply                          # pending migrations + all of sql/code.sql, one transaction
+#   scripts/apply sql/api/place/place.sql  # just these code files, then the grants (quick edit loop)
+#
+# Migrations (sql/migrations/) only run through the first form, so each is
+# applied once and recorded. Create one with scripts/new-migration.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+
+if [ $# -eq 0 ]; then
+  docker compose exec -T db migrate
+else
+  run() { docker compose exec -T db psql -X -v ON_ERROR_STOP=1 -q -o /dev/null -U postgres -f "/$1"; }
+  for f in "$@"; do
+    f="${f#./}"
+    case "$f" in
+      sql/migrations/*) echo "skipping $f: migrations run with plain scripts/apply (so they're recorded)" >&2; continue ;;
+      sql/*.sql) ;;
+      *) echo "not a file under sql/: $f" >&2; exit 1 ;;
+    esac
+    echo "-> $f"
+    run "$f"
+  done
+  run sql/security/grants.sql
+fi
+
+# A code file that code.sql doesn't include would be missing from new databases.
+included="$(sed -n 's|^\\ir \(.*\)|sql/\1|p' sql/code.sql)"
+while IFS= read -r f; do
+  grep -qxF "$f" <<<"$included" || echo "warning: $f is not included by sql/code.sql" >&2
+done < <(find sql -name '*.sql' ! -path 'sql/seed/*' ! -path 'sql/migrations/*' ! -name code.sql | sort)
+
+if docker compose ps --services --status running | grep -q '^postgrest-replica'; then
+  echo "-> restarting replica PostgRESTs (they can't LISTEN for the reload)"
+  docker compose -f docker-compose.yml -f docker-compose.replicas.yml restart postgrest-replica-1 postgrest-replica-2
+fi

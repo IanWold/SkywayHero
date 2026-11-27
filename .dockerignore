@@ -1,0 +1,4 @@
+# Images are built from the repository root; keep secrets and clutter out of the build context.
+.env
+.git
+**/node_modules

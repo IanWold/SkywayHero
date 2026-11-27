@@ -1,0 +1,33 @@
+#!/usr/bin/env bash
+# Quick check that every page renders and sign-in works, against the running stack.
+#   scripts/smoke                     # https://localhost
+#   BASE=https://example.com scripts/smoke
+set -uo pipefail
+BASE="${BASE:-https://localhost}"
+jar="$(mktemp)"; trap 'rm -f "$jar"' EXIT
+fail=0
+
+check() {  # check <expected status> <path> [curl args...]
+  local want="$1" path="$2"; shift 2
+  local got
+  got="$(curl -sk -o /dev/null -w '%{http_code}' "$@" "$BASE$path")"
+  if [ "$got" = "$want" ]; then echo "ok   $got $path"; else echo "FAIL $got $path (wanted $want)"; fail=1; fi
+}
+
+for p in / /places "/places?q=pho" /places/second-floor-pho /buildings /buildings/ids-center \
+         "/route?start=ids-center&dest=city-hall" /lunch /login /signup /account; do
+  check 200 "$p"
+done
+check 404 /places/no-such-place
+check 303 /admin/places/new            # members only: redirected to /login
+
+login="$(curl -sk -c "$jar" -H 'HX-Request: true' -X POST "$BASE/rpc/login" \
+  --data-urlencode email=alice@example.com --data-urlencode password=skyway-demo \
+  --data-urlencode next=/ -D - -o /dev/null)"
+if grep -qi '^set-cookie: jwt=' <<<"$login"; then echo "ok   sign in as alice@example.com"; else echo "FAIL sign in"; fail=1; fi
+
+check 200 /lunch/teamlunch -b "$jar"
+check 200 /admin/places/new -b "$jar"
+check 200 "/rpc/lunch_body?code=teamlunch" -b "$jar" -H 'HX-Request: true'
+
+exit "$fail"

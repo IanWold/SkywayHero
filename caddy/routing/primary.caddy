@@ -1,0 +1,5 @@
+# One database: every request goes to the primary PostgREST.
+# POSTGREST_UPSTREAM: host:port of PostgREST (Railway: <service>.railway.internal:3000).
+reverse_proxy {$POSTGREST_UPSTREAM:postgrest:3000} {
+	import postgrest_errors
+}

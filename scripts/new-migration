@@ -1,0 +1,26 @@
+#!/usr/bin/env bash
+# Creates the next numbered migration file.
+#   scripts/new-migration add business hours   ->  sql/migrations/0002_add_business_hours.sql
+set -euo pipefail
+cd "$(dirname "$0")/.."
+
+if [ $# -eq 0 ]; then
+  echo "usage: scripts/new-migration <short description>" >&2
+  exit 1
+fi
+
+name="$(echo "$*" | tr '[:upper:]' '[:lower:]' | sed -E 's/[^a-z0-9]+/_/g; s/^_+|_+$//g')"
+last="$(ls sql/migrations | sed -nE 's/^([0-9]{4})_.*\.sql$/\1/p' | sort | tail -n1)"
+next="$(printf '%04d' $((10#${last:-0} + 1)))"
+file="sql/migrations/${next}_${name}.sql"
+
+cat > "$file" <<EOF
+-- ${next}: $*
+--
+-- Runs once, inside the same transaction as the rest of the deploy. Tables,
+-- columns, indexes, data fixes go here. Functions, views, policies and grants
+-- go in their files under sql/ and are re-run on every migrate (views and
+-- policies are dropped before this runs, so any column can change).
+
+EOF
+echo "$file"

@@ -1,0 +1,8 @@
+#!/usr/bin/env bash
+# psql into the running database as postgres. Extra arguments go to psql.
+#   scripts/psql
+#   scripts/psql -c "select * from data.outbox order by id desc limit 5"
+set -euo pipefail
+cd "$(dirname "$0")/.."
+if [ -t 0 ] && [ -t 1 ]; then tty=(); else tty=(-T); fi
+exec docker compose exec "${tty[@]}" db psql -U postgres "$@"
