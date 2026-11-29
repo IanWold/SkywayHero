@@ -18,9 +18,10 @@ The backlog is the repository's GitHub issues. Each feature issue has a "Keep it
 | Pages and fragments, friendly URLs | `api` functions returning `api."text/html"` | `sql/api/`, `caddy/Caddyfile` |
 | Accounts | bcrypt + JWT in an HttpOnly cookie, signed in SQL | `sql/api/auth/`, `sql/lib/auth.sql` |
 | Permissions | Roles, column grants, row-level security | `sql/security/` |
-| Place search | Generated `tsvector` + GIN, prefix matching, updates as you type | `sql/components/places.sql` |
+| Place search | Generated `tsvector` + GIN, prefix matching, updates as you type; buildings too; six kinds of places (`internal.kinds()`) for Discover | `sql/components/places.sql`, `sql/lib/search.sql` |
 | Walking routes | Dijkstra over skyway links, respects building hours and stairs | `sql/lib/skyway.sql` |
-| Skyway map | SVG drawn by SQL from building coordinates | `sql/components/map.sql` |
+| Skyway map | SVG drawn by SQL from building and street coordinates, street names placed clear of everything else; panned and zoomed in the browser by Panzoom | `sql/components/map.sql`, `static/app.js` |
+| Page layout | Oat (a small CSS and JS library) styles plain HTML; the map fills the window on map pages, with panels over it | `sql/components/layout.sql`, `static/site.css` |
 | Reviews | Row-level security; soft delete; ratings read model refreshed by pg_cron | `sql/api/review/`, `sql/components/reviews.sql` |
 | Group lunch | Event sourcing (`data.events` → projections) | `sql/lib/events.sql`, `sql/api/lunch/` |
 | Fair suggestions | Walk time from every participant; rank by votes, then by the longest walk | `sql/lib/lunch.sql` |
@@ -61,7 +62,7 @@ The backlog is the repository's GitHub issues. Each feature issue has a "Keep it
 │   ├── migrate.sh                in the db container: pending migrations + code.sql, one transaction
 │   ├── initdb.sh                 in the db container: first start (migrate, secrets, sample data)
 │   └── db-start.sh               in the db container: starts Postgres, then migrates
-└── static/                       htmx, SSE extension, app.js (toasts), site.css
+└── static/                       htmx + SSE extension, Oat, Panzoom, app.js (toasts, the map), site.css
 ```
 
 Everything in `lib/` and `components/` lives in the `internal` schema, which isn't exposed over HTTP. Only `api/` functions are endpoints.
@@ -78,12 +79,12 @@ The database has two kinds of SQL. **Migrations** (`sql/migrations/`) change tab
 - **Start over with fresh sample data:** `scripts/reset --yes` (set `SEED=false` in `.env` for an empty database)
 - **Rebuild lunch projections from events:** `scripts/psql -c "select internal.rebuild_lunch_projections()"`
 
-Helpers worth knowing when writing pages: `internal.h()` escapes everything user-supplied (format and `||` don't). `internal.page()` / `internal.respond()` wrap a fragment in the layout. `internal.flash()` shows a toast, and `internal.reject()` shows an error toast without swapping anything. `internal.redirect()` sends `HX-Redirect`.
+Helpers worth knowing when writing pages: `internal.h()` escapes everything user-supplied (format and `||` don't). `internal.page()` wraps a fragment in the layout; give it a `map` (`internal.map_svg()`) for a page over the map, and a `main_class` (`panel`, `panel with-map` or `search-panel`). `internal.icon()`, `internal.avatar()` and `internal.avatars()` draw icons and people, and `internal.alert()` an error in a form. The markup follows [Oat's components](https://oat.ink/components/), and `static/site.css` covers what Oat doesn't. `internal.flash()` shows a toast, and `internal.reject()` shows an error toast without swapping anything. `internal.redirect()` sends `HX-Redirect`.
 
 ## Testing
 
 - **`scripts/smoke`:** every page renders and sign-in works. Needs the sample data. Run it after any change.
-- **`tests/browser`:** two browsers plan one lunch: search as you type, join from the link, live updates over SSE, voting, a toast, deciding, a review. Run it after changing pages, htmx attributes, `static/`, Caddy or Mercure. Set up once with `cd tests/browser && npm install && npx playwright install chromium`, then `npm test` (`BASE=…` for another address, `SCREENSHOTS=shots` to save screenshots). It adds a lunch plan and a review; `scripts/reset --yes` cleans up.
+- **`tests/browser`:** search as you type and by kind, then two browsers plan one lunch: join from the link, live updates over SSE, editing the details while a live update arrives, voting, a toast, deciding, a review. Run it after changing pages, htmx attributes, `static/`, Caddy or Mercure. Set up once with `cd tests/browser && npm install && npx playwright install chromium`, then `npm test` (`BASE=…` for another address, `SCREENSHOTS=shots` to save screenshots). It adds a lunch plan and a review; `scripts/reset --yes` cleans up.
 - **`tests/railway-sim/compose.yml`:** the Railway setup on your machine: images only, `*.railway.internal` names, `lost+found` in the volume, plain HTTP on port 8081. Use it after changing the Dockerfiles, `scripts/db-start.sh`, `scripts/initdb.sh`, `scripts/migrate.sh` or the Caddy config. Instructions are at the top of the file.
 - **Restructuring SQL** without meaning to change behaviour: save `docker compose exec -T db pg_dump -U postgres -s --no-owner postgres` before, run `scripts/reset --yes`, dump again and diff. The dumps should match.
 - **Routing or database startup changes:** also start the read replicas (below) and run the smoke checks against them.
@@ -112,6 +113,8 @@ Things that cost time while building this, with PostgreSQL 17, PostgREST 16.6, M
 - In plpgsql, parameters and variables shadow column names. Qualify parameters with the function name (`place.slug`) and avoid variable names such as `rows` or `name`.
 - `internal.h(null)` is null, so `coalesce('<p>' || internal.h(x) || '</p>', '')` leaves out the paragraph when `x` is null. `format()` prints null as an empty string.
 - A `select *` view keeps the column list it had when it was created, which is why views are re-created on every migrate.
+- `scripts/migrate.sh` re-creates functions but never drops them. A function you remove stays in the database (an endpoint stays reachable), and `create or replace` with different parameters makes a second function beside the old one, so calls become ambiguous. Drop the old one in a migration, as `sql/migrations/0002_redesign_kinds_of_places.sql` does.
+- JIT compilation can cost seconds when the planner badly overestimates rows, as with nested `generate_series` calls. `internal.map_streets()` turns it off with `set jit = off`.
 
 **PostgREST**
 - Form fields and query parameters must match the function's parameter names exactly; an extra or missing one is a 404 ("function not found"). htmx sends the enclosing form's fields with every non-GET request, so a button that posts to a different function must sit outside the form (like "Delete my review").
@@ -219,4 +222,4 @@ What a push looks like: Railway rebuilds only the services whose watch paths cha
 
 ## Sample data
 
-`sql/seed/sample.sql` is development data. The buildings are real downtown buildings, but **their coordinates come from an approximate street grid and the skyway links are a sketch** (all marked unverified). Skyway hours are invented. **The businesses and people are fictional.** Replace them with surveyed data before trusting a route.
+`sql/seed/sample.sql` is development data. The buildings are real downtown buildings, but **their coordinates come from an approximate street grid and the skyway links are a sketch** (all marked unverified). The streets are drawn on the same grid. Skyway hours are invented. The two landmarks (the Crystal Court and the City Hall rotunda) are real; **the businesses and people are fictional.** Replace them with surveyed data before trusting a route.

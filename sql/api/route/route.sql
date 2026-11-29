@@ -1,4 +1,6 @@
--- GET /route?start=<building>&dest=<building>  The shortest indoor walk.
+-- GET /route?start=<building>&dest=<building>  The shortest indoor walk, in a panel
+-- over the map with the route drawn on it. From defaults to your building; with no
+-- start, the destination is picked out on the map.
 
 create or replace function api.route(start text default '', dest text default '',
                                      step_free text default '', open_now text default '')
@@ -21,12 +23,12 @@ begin
 
   if a.id is not null and b.id is not null then
     if a.id = b.id then
-      result := format('<p class="total">You''re already in %s.</p>', internal.h(a.name));
+      result := format('<p class="text-light">You''re already in %s.</p>', internal.h(a.name));
       ids := array[a.id];
     else
       r := internal.route_steps(a.id, b.id, at_time, step_free <> '');
       if r.html is null then
-        result := format('<p class="empty">No skyway route from %s to %s%s.</p>',
+        result := format('<p class="text-light">No skyway route from %s to %s%s.</p>',
                          internal.h(a.name), internal.h(b.name),
                          concat_ws(' ', '',
                            case when step_free <> '' then 'without stairs' end,
@@ -38,24 +40,24 @@ begin
     end if;
   end if;
 
-  return internal.page('Route', format($html$
-<section class="page-head">
-  <h1>Route</h1>
-  <p class="lead">The shortest indoor walk between two buildings.</p>
-</section>
-<form class="route-form card" action="/route" method="get">
+  return internal.page(case when a.id is not null and b.id is not null then a.name || ' to ' || b.name
+                            else 'Find a route' end, format($html$
+%s
+<h1>Find a route</h1>
+<form class="route-form mb-6" action="/route" method="get">
   <label>From <select name="start" required>%s</select></label>
   <label>To <select name="dest" required>%s</select></label>
-  <label class="check"><input type="checkbox" name="step_free" value="1"%s> Step-free only</label>
-  <label class="check"><input type="checkbox" name="open_now" value="1"%s> Only buildings open now</label>
+  <div class="hstack gap-4"><label><input type="checkbox" name="step_free" value="1"%s> Step-free only</label><label><input type="checkbox" name="open_now" value="1"%s> Only buildings open now</label></div>
   <button type="submit">Find route</button>
 </form>
-<div class="route-result">%s</div>
-<div class="mapwrap">%s</div>$html$,
-    internal.building_slug_options(start, 'Choose a building'),
+%s
+$html$,
+    internal.panel_close(),
+    internal.building_slug_options(start, case when a.id is null and b.id is not null
+                                               then 'Choose the building you''re in' else 'Choose a building' end),
     internal.building_slug_options(dest, 'Choose a building'),
     case when step_free <> '' then ' checked' else '' end,
     case when open_now <> '' then ' checked' else '' end,
-    result,
-    coalesce(internal.map_svg(ids, a.id), '')), 'route');
+    result),
+    main_class => 'panel with-map', map => internal.map_svg(ids, coalesce(a.id, b.id)));
 end $$;

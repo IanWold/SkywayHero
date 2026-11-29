@@ -12,14 +12,30 @@ language sql immutable as $$
               else round(seconds / 60.0)::int || ' min' end
 $$;
 
+-- Five stars, the rating's worth lit.
+create or replace function internal.star_row(r numeric, title text) returns text
+language sql immutable as $$
+  select format('<span class="stars" title="%s">%s<span class="off">%s</span></span>',
+                internal.h(title), repeat('★', round(r)::int), repeat('★', 5 - round(r)::int))
+$$;
+
+-- An average rating (or one person's) as stars and a number, with the count of
+-- ratings when given.
 create or replace function internal.stars(r numeric, n int default null) returns text
 language sql immutable as $$
   select case
-    when r is null then '<span class="muted">No ratings yet</span>'
-    else format('<span class="score"><span class="stars" title="%s out of 5">%s<span class="off">%s</span></span> <span class="rating">%s</span>%s</span>',
-                r, repeat('★', round(r)::int), repeat('★', 5 - round(r)::int), r,
-                case when n is not null then format(' <span class="muted">(%s)</span>', n) else '' end)
+    when r is null then '<span class="score text-light">No ratings yet</span>'
+    else format('<span class="score">%s <strong>%s</strong>%s</span>',
+                internal.star_row(r, format('%s out of 5', r)), r,
+                case when n is not null then format(' <span class="text-light">(%s)</span>', n) else '' end)
   end
+$$;
+
+-- Your own rating, under the average in lists of places.
+create or replace function internal.my_stars(r numeric) returns text
+language sql immutable as $$
+  select format('<span class="mine"><small class="text-light">You</small> %s</span>',
+                internal.star_row(r, format('Your rating: %s out of 5', r)))
 $$;
 
 create or replace function internal.price_tag(p smallint) returns text

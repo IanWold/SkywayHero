@@ -7,9 +7,11 @@ begin
     return internal.page('Account', internal.login_prompt('see your account', '/account'));
   end if;
   return internal.page('Account', format($html$
-<section class="page-head narrow"><h1>Your account</h1></section>
+<div class="row"><div class="col-6 offset-3">
+<h1>Your account</h1>
 %s
-<p class="narrow actions"><a href="/lunch">Your lunch plans</a>%s</p>$html$,
+<p class="mt-4"><a href="/lunch">Your lunch plans</a>%s</p>
+</div></div>$html$,
     internal.account_form(),
     case when internal.is_admin() then ' · <a href="/admin/places/new">Add a place</a>' else '' end));
 end $$;

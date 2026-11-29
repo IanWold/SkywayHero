@@ -3,15 +3,15 @@
 create or replace function api.login_page(next text default '/') returns api."text/html"
 language sql stable as $$
   select internal.page('Sign in', format($html$
-<section class="card narrow">
+<div class="row"><section class="card col-6 offset-3">
   <h1>Sign in</h1>
-  <form hx-post="/rpc/login" hx-target="#auth-msg" class="stack">
+  <form hx-post="/rpc/login" hx-target="#auth-msg">
     <input type="hidden" name="next" value="%1$s">
-    <label>Email <input type="email" name="email" required autocomplete="email" autofocus></label>
-    <label>Password <input type="password" name="password" required autocomplete="current-password"></label>
-    <div id="auth-msg" role="alert"></div>
+    <label data-field>Email <input type="email" name="email" required autocomplete="email" autofocus></label>
+    <label data-field>Password <input type="password" name="password" required autocomplete="current-password"></label>
+    <div id="auth-msg"></div>
     <button type="submit">Sign in</button>
   </form>
-  <p class="muted">New here? <a href="/signup?next=%2$s">Create an account</a></p>
-</section>$html$, internal.h(internal.safe_next(next)), internal.urlencode(internal.safe_next(next))))
+  <p class="text-light mt-4">New here? <a href="/signup?next=%2$s">Create an account</a></p>
+</section></div>$html$, internal.h(internal.safe_next(next)), internal.urlencode(internal.safe_next(next))))
 $$;

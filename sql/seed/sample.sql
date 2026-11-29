@@ -85,27 +85,44 @@ select pg_temp.link('pillsbury-center',   'capella-tower',      'over S 6th St')
 select pg_temp.link('pillsbury-center',   'government-center',  'over 3rd Ave S');
 select pg_temp.link('government-center',  'city-hall',          'the tunnel under S 5th St');
 
-insert into data.categories (slug, name, kind) values
-  ('american', 'American', 'food'),
-  ('asian', 'Asian', 'food'),
-  ('coffee-bakery', 'Coffee & bakery', 'food'),
-  ('indian', 'Indian', 'food'),
-  ('mediterranean', 'Mediterranean', 'food'),
-  ('mexican', 'Mexican', 'food'),
-  ('pizza', 'Pizza', 'food'),
-  ('salads-bowls', 'Salads & bowls', 'food'),
-  ('sandwiches', 'Sandwiches & deli', 'food'),
-  ('soup', 'Soup', 'food'),
-  ('sushi', 'Sushi', 'food'),
-  ('pharmacy', 'Pharmacy', 'shop'),
-  ('convenience', 'Convenience', 'shop'),
-  ('barber-salon', 'Barber & salon', 'service'),
-  ('shoe-repair', 'Shoe repair', 'service'),
-  ('dry-cleaning', 'Dry cleaning', 'service'),
-  ('shipping', 'Shipping & print', 'service'),
-  ('fitness', 'Fitness', 'service');
+-- Streets on the same approximate grid: avenues from 4th Ave N (u = -4) to Chicago
+-- Ave (u = 9), each from 1st St to 12th St, and streets 1st to 12th, split at
+-- Hennepin into N and S. (Washington Ave would be between 2nd and 3rd St, and the
+-- grid has no room for it.)
+insert into data.streets (name, a_lat, a_lon, b_lat, b_lon)
+select name, pg_temp.lat(u, 1), pg_temp.lon(u, 1), pg_temp.lat(u, 12), pg_temp.lon(u, 12)
+  from (values (-4, '4th Ave N'), (-3, '3rd Ave N'), (-2, '2nd Ave N'), (-1, '1st Ave N'), (0, 'Hennepin Ave'),
+               (1, 'Nicollet Mall'), (2, 'Marquette Ave'), (3, '2nd Ave S'), (4, '3rd Ave S'), (5, '4th Ave S'),
+               (6, '5th Ave S'), (7, 'Portland Ave'), (8, 'Park Ave'), (9, 'Chicago Ave')) a(u, name)
+union all
+select format('%s %s%s St', side, v, case when v in (1, 2, 3) then (array['st', 'nd', 'rd'])[v] else 'th' end),
+       pg_temp.lat(u0, v), pg_temp.lon(u0, v), pg_temp.lat(u1, v), pg_temp.lon(u1, v)
+  from generate_series(1, 12) v,
+       (values ('N', -4, 0), ('S', 0, 9)) h(side, u0, u1);
 
--- Fictional businesses.
+insert into data.categories (slug, name, kind) values
+  ('american', 'American', 'restaurants'),
+  ('asian', 'Asian', 'restaurants'),
+  ('coffee-bakery', 'Coffee & bakery', 'cafes'),
+  ('indian', 'Indian', 'restaurants'),
+  ('mediterranean', 'Mediterranean', 'restaurants'),
+  ('mexican', 'Mexican', 'restaurants'),
+  ('pizza', 'Pizza', 'restaurants'),
+  ('salads-bowls', 'Salads & bowls', 'restaurants'),
+  ('sandwiches', 'Sandwiches & deli', 'restaurants'),
+  ('soup', 'Soup', 'restaurants'),
+  ('sushi', 'Sushi', 'restaurants'),
+  ('pharmacy', 'Pharmacy', 'shops'),
+  ('convenience', 'Convenience', 'shops'),
+  ('barber-salon', 'Barber & salon', 'services'),
+  ('shoe-repair', 'Shoe repair', 'services'),
+  ('dry-cleaning', 'Dry cleaning', 'services'),
+  ('shipping', 'Shipping & print', 'services'),
+  ('fitness', 'Fitness', 'services'),
+  ('landmark', 'Landmark', 'landmarks'),
+  ('hotel', 'Hotel', 'hotels');
+
+-- Places. The businesses are fictional; the landmarks are real. No hotels yet.
 insert into data.businesses (slug, name, building_id, category_id, price, tags, description, hours_note)
 select v.slug, v.name, b.id, c.id, v.price, v.tags, v.description, v.hours
   from (values
@@ -156,7 +173,11 @@ select v.slug, v.name, b.id, c.id, v.price, v.tags, v.description, v.hours
     ('ship-shape', 'Ship Shape Postal', 'ameriprise-center', 'shipping', null, 'shipping, printing, stamps, notary',
        null, 'Mon-Fri 8am-5:30pm'),
     ('level-up-fitness', 'Level Up Fitness', 'us-bancorp-center', 'fitness', 2, 'gym, classes, spin, yoga',
-       null, 'Mon-Fri 5:30am-8pm')
+       null, 'Mon-Fri 5:30am-8pm'),
+    ('crystal-court', 'Crystal Court', 'ids-center', 'landmark', null, 'atrium, glass roof, meeting point',
+       'The glass-roofed atrium at the heart of IDS Center, where skyways from four directions meet.', null),
+    ('city-hall-rotunda', 'City Hall rotunda', 'city-hall', 'landmark', null, 'father of waters, statue, historic',
+       'City Hall''s rotunda, home of the Father of Waters statue.', 'Mon-Fri 6:30am-6pm')
   ) v(slug, name, building, category, price, tags, description, hours)
   join data.buildings b on b.slug = v.building
   join data.categories c on c.slug = v.category;

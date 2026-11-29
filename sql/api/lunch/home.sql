@@ -7,7 +7,7 @@ declare
   past     text;
 begin
   if internal.uid() is null then
-    return internal.page('Lunch', internal.login_prompt('plan lunch with coworkers', '/lunch'), 'lunch');
+    return internal.page('Lunch', internal.login_prompt('plan lunch with coworkers', '/lunch'));
   end if;
 
   -- Row-level security: only plans you take part in are visible.
@@ -20,23 +20,23 @@ begin
            order by p.lunch_at desc limit 10) p;
 
   return internal.page('Lunch', format($html$
-<section class="page-head">
+<header class="mb-6">
   <h1>Group lunch</h1>
-  <p class="lead">Start a plan, send the link to coworkers, and SkywayHero suggests places that are a fair walk for everyone. Vote, pick, go.</p>
-</section>
-<div class="grid two">
-  <form class="card stack" hx-post="/rpc/lunch_create">
+  <p class="text-light">Start a plan, send the link to coworkers, and SkywayHero suggests places that are a fair walk for everyone. Vote, pick, go.</p>
+</header>
+<div class="row">
+  <form class="card col-6" hx-post="/rpc/lunch_create">
     <h2>Start a lunch</h2>
     <input type="hidden" name="request_key" value="%s">
-    <label>What's the occasion? <input name="title" value="Lunch" required maxlength="80"></label>
+    <label data-field>What's the occasion? <input name="title" value="Lunch" required maxlength="80"></label>
     <div class="row">
-      <label>Day <input type="date" name="day" value="%s" required></label>
-      <label>Time <input type="time" name="lunch_time" value="11:45" step="300" required></label>
-      <label>Walk at most <select name="max_walk">%s</select></label>
+      <label data-field class="col-4">Day <input type="date" name="day" value="%s" required></label>
+      <label data-field class="col-4">Time <input type="time" name="lunch_time" value="11:45" step="300" required></label>
+      <label data-field class="col-4">Walk at most <select name="max_walk">%s</select></label>
     </div>
     <button type="submit">Start planning</button>
   </form>
-  <section class="card">
+  <section class="card col-6">
     <h2>Coming up</h2>
     %s
     %s
@@ -45,6 +45,6 @@ begin
     gen_random_uuid(),
     (now() at time zone 'America/Chicago')::date,
     internal.walk_options(10),
-    coalesce('<ul class="rows">' || upcoming || '</ul>', '<p class="empty">Nothing planned yet.</p>'),
-    coalesce('<h3>Earlier</h3><ul class="rows past">' || past || '</ul>', '')), 'lunch');
+    coalesce('<ul class="unstyled rows">' || upcoming || '</ul>', '<p class="text-light">Nothing planned yet.</p>'),
+    coalesce('<h3>Earlier</h3><ul class="unstyled rows">' || past || '</ul>', '')));
 end $$;

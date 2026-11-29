@@ -14,3 +14,11 @@ language sql stable as $$
             from regexp_split_to_table(lower(coalesce(q, '')), '[^[:alnum:]]+') w
            where w <> '') s
 $$;
+
+-- The six kinds of places, in the order Discover and the category menu show them.
+-- data.categories.kind holds the slug, which is also what /places?category= takes.
+create or replace function internal.kinds() returns table (ord int, slug text, label text)
+language sql immutable as $$
+  values (1, 'restaurants', 'Restaurants'), (2, 'cafes', 'Cafes'), (3, 'landmarks', 'Landmarks'),
+         (4, 'shops', 'Shops'), (5, 'services', 'Services'), (6, 'hotels', 'Hotels')
+$$;

@@ -11,11 +11,11 @@ declare
   origin  text := coalesce(private.secret('app_origin'), '');
 begin
   if addr !~ '^[^@\s]+@[^@\s]+\.[^@\s]+$' then
-    return '<p class="error">That email address doesn''t look right.</p>';
+    return internal.alert('That email address doesn''t look right.');
   elsif length(signup.password) < 8 then
-    return '<p class="error">Use at least 8 characters for your password.</p>';
+    return internal.alert('Use at least 8 characters for your password.');
   elsif who = '' or length(who) > 60 then
-    return '<p class="error">Tell us your name (up to 60 characters).</p>';
+    return internal.alert('Tell us your name (up to 60 characters).');
   end if;
 
   begin
@@ -23,7 +23,7 @@ begin
     values (addr, who, public.crypt(signup.password, public.gen_salt('bf', 10)), nullif(signup.home, '')::bigint)
     returning id into uid;
   exception when unique_violation then
-    return '<p class="error">There''s already an account with that email. <a href="/login">Sign in</a> instead?</p>';
+    return internal.alert('There''s already an account with that email. <a href="/login">Sign in</a> instead?');
   end;
 
   perform internal.queue_mail(addr, 'Welcome to SkywayHero',
