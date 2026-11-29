@@ -50,15 +50,16 @@ set client_min_messages = warning;
 \ir api/auth/signup.sql
 \ir api/auth/signup_page.sql
 \ir api/building/building.sql
-\ir api/building/buildings.sql
 \ir api/business/close.sql
 \ir api/business/edit.sql
 \ir api/business/save.sql
+\ir api/help/help.sql
 \ir api/home/home.sql
 \ir api/lunch/body.sql
 \ir api/lunch/cancel.sql
 \ir api/lunch/create.sql
 \ir api/lunch/decide.sql
+\ir api/lunch/edit.sql
 \ir api/lunch/home.sql
 \ir api/lunch/invite.sql
 \ir api/lunch/join.sql
@@ -72,8 +73,10 @@ set client_min_messages = warning;
 \ir api/place/places.sql
 \ir api/place/results.sql
 \ir api/review/delete.sql
+\ir api/review/reviews.sql
 \ir api/review/save.sql
 \ir api/route/route.sql
+\ir api/support/support.sql
 
 -- Permissions and scheduled jobs
 \ir security/policies.sql

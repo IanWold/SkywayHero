@@ -10,12 +10,12 @@ declare
 begin
   select string_agg(case
            when s.step = 1 then
-             format('<li class="start"><strong>Start in <a href="/buildings/%s">%s</a></strong></li>',
+             format('<li><strong>Start in <a href="/buildings/%s">%s</a></strong></li>',
                     s.slug, internal.h(s.name))
            else
-             format('<li>Cross %s to <a href="/buildings/%s">%s</a><span class="walk">%s</span>%s</li>',
+             format('<li>Cross %s to <a href="/buildings/%s">%s</a> <span class="badge" data-variant="secondary">%s</span>%s</li>',
                     internal.h(coalesce(s.crossing, 'the skyway')), s.slug, internal.h(s.name),
-                    internal.fmt_walk(s.leg), case when not s.step_free then '<span class="badge warn">Stairs</span>' else '' end)
+                    internal.fmt_walk(s.leg), case when not s.step_free then ' <span class="badge" data-variant="warning">Stairs</span>' else '' end)
            end, '' order by s.step),
          array_agg(s.building_id order by s.step),
          max(s.seconds),
@@ -29,7 +29,10 @@ begin
             left join data.skyway_links l on l.id = p.link_id) s;
 
   if html is not null then
-    html := format('<p class="total">About <strong>%s</strong> · %s %s</p><ol class="steps">%s</ol>',
+    html := format('<section>
+  <h2>Route <small class="text-light">About %s · %s %s</small></h2>
+  <ol>%s</ol>
+</section>',
                    internal.fmt_walk(greatest(total, 1)), hops, case when hops = 1 then 'skyway' else 'skyways' end, html);
   end if;
 end $$;

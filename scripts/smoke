@@ -14,8 +14,9 @@ check() {  # check <expected status> <path> [curl args...]
   if [ "$got" = "$want" ]; then echo "ok   $got $path"; else echo "FAIL $got $path (wanted $want)"; fail=1; fi
 }
 
-for p in / /places "/places?q=pho" /places/second-floor-pho /buildings /buildings/ids-center \
-         "/route?start=ids-center&dest=city-hall" /lunch /login /signup /account; do
+for p in / /places "/places?q=pho" "/places?q=gaviidae" "/places?category=restaurants" /places/second-floor-pho \
+         /buildings/ids-center /route "/route?dest=city-hall" "/route?start=ids-center&dest=city-hall" \
+         /lunch /login /signup /account /reviews /help /support; do
   check 200 "$p"
 done
 check 404 /places/no-such-place
@@ -29,5 +30,7 @@ if grep -qi '^set-cookie: jwt=' <<<"$login"; then echo "ok   sign in as alice@ex
 check 200 /lunch/teamlunch -b "$jar"
 check 200 /admin/places/new -b "$jar"
 check 200 "/rpc/lunch_body?code=teamlunch" -b "$jar" -H 'HX-Request: true'
+check 200 "/rpc/lunch_edit?code=teamlunch" -b "$jar" -H 'HX-Request: true'
+check 200 /reviews -b "$jar"
 
 exit "$fail"

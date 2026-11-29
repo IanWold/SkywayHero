@@ -33,10 +33,12 @@ Details for each are in CONTRIBUTING.md under Testing.
 - Docker must be running. The stack uses host ports 80 and 443 (Caddy) and 8025 (Mailpit); the Railway simulation uses 8081.
 - On Docker Desktop, bind mounts only work for shared paths (the home directory by default), so a throwaway compose file that mounts files belongs under the repository, not in `/tmp`.
 - `npx playwright install chromium` puts the browser in `~/.cache/ms-playwright`.
+- Docker Desktop's file sharing can keep showing the containers a file's old contents after an edit that replaces the file (`sed -i`, `perl -i`, some editors), so `scripts/apply` loads stale SQL. Rewrite the file in place (`cat f > tmp && cat tmp > f`) and apply again.
 
-## Current state (2026-11-27)
+## Current state (2026-11-29)
 
-- Working and tested locally: every page, the lunch flow with live updates in two browsers, email through Mailpit, the read replicas, and the Railway simulation.
-- Not tested yet: a real Railway deploy, sending email through Resend, and Railway's older IPv6-only private networks (local Docker networks are IPv4).
-- The map data is a sketch and the businesses and people are fictional (`sql/seed/sample.sql`); replacing them is issue #1.
+- The redesign is in: Oat styles the pages, and the map fills the window on home, search, building, place and route pages, with streets drawn under the skyways.
+- Working and tested locally: every page, search and Discover, routes, the lunch flow with live updates in two browsers (including editing a plan's details while someone votes), email through Mailpit, and the Railway simulation. The read replicas were tested before the redesign.
+- Not tested yet: a real Railway deploy, sending email through Resend, Railway's older IPv6-only private networks (local Docker networks are IPv4), and panning and zooming the map on real phones (only Chromium with touch emulation).
+- The map data is a sketch and the businesses and people are fictional (`sql/seed/sample.sql`); replacing them is issue #1. Placing the street names takes about 30 ms per map page with the sample data; with real streets, cache the street layer (`internal.map_streets()`), which is the same for everyone.
 - Open question in issue #7 (recurring lunches): pick the top-voted place automatically when nobody picks one?

@@ -18,16 +18,13 @@ language sql stable as $$
     from data.buildings b
 $$;
 
-create or replace function internal.category_options(selected text, blank text default null) returns text
+-- The search's category menu: everything, or one of the six kinds of places.
+-- Cuisines and kinds of store are found by typing them: the search matches
+-- category names.
+create or replace function internal.category_options(selected text) returns text
 language sql stable as $$
-  select coalesce('<option value="">' || internal.h(blank) || '</option>', '') ||
-         string_agg(format('<optgroup label="%s">%s</optgroup>', g.label, g.opts), '' order by g.ord)
-    from (select k.ord, k.label,
-                 string_agg(format('<option value="%s"%s>%s</option>', c.slug,
-                              case when c.slug = selected then ' selected' else '' end, internal.h(c.name)),
-                            '' order by c.name) as opts
-            from data.categories c
-            join (values (1, 'food', 'Food and drink'), (2, 'shop', 'Shops'), (3, 'service', 'Services'))
-                   k(ord, kind, label) on k.kind = c.kind
-           group by k.ord, k.label) g
+  select '<option value="">All places</option>' ||
+         string_agg(format('<option value="%s"%s>%s</option>', k.slug,
+                           case when k.slug = selected then ' selected' else '' end, k.label), '' order by k.ord)
+    from internal.kinds() k
 $$;

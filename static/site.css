@@ -1,291 +1,252 @@
-/* SkywayHero */
+/* SkywayHero: only what Oat (oat.min.css, loaded first) doesn't cover.
+   Uses Oat's variables, so light and dark follow it. Rules here aren't in a
+   cascade layer, so they win over Oat's. */
 
-:root {
-  --bg: #f6f7f4;
-  --surface: #ffffff;
-  --text: #1b2430;
-  --muted: #5f6b78;
-  --line: #dfe3e6;
-  --primary: #0b6e4f;
-  --primary-ink: #ffffff;
-  --primary-soft: #e3f1eb;
-  --accent: #e08a1e;
-  --danger: #b3261e;
-  --warn-bg: #fff4dd;
-  --radius: 12px;
-  --shadow: 0 1px 2px rgba(16, 24, 32, .06), 0 2px 8px rgba(16, 24, 32, .05);
-  color-scheme: light dark;
+/* Top bar: Oat's [data-topnav] across the whole window as three columns: the name at the
+   left, the search box in the middle and the account menu (or Sign in and Join) at the right.
+   On phones the search box gets its own row. The account menu is Oat's dropdown; its button
+   is just your avatar, kept round. --bar-h is the bar's height, for what sits below it. */
+:root { --bar-h: 3.5rem; }
+[data-topnav] { display: grid; grid-template-columns: 1fr minmax(0, 36rem) 1fr; min-height: var(--bar-h); }
+[data-topnav] fieldset { margin: 0; }
+
+/* The search box: the input, then Search and Find a route as icon buttons. Clicking into it
+   while it's empty grows it downwards into Discover: kinds of places to browse. It closes when
+   you click away, and once you type (then the app's results take over). The panel takes the
+   focus when clicked (tabindex="-1"), so it stays open in Safari, which doesn't focus links. */
+[role="search"] { position: relative; }
+/* Oat 1.1.0 fix: an input group joins buttons but not links styled as buttons (Find a route
+   is a link), so join those too. */
+fieldset.group > a.button { margin: 0; border-radius: 0; }
+fieldset.group > a.button:last-child { border-radius: 0 var(--radius-medium) var(--radius-medium) 0; }
+/* Search and Find a route are outline buttons on the card colour, like the other buttons over
+   the map, sharing the border between them. */
+[role="search"] fieldset > :is(button, a.button) { background-color: var(--card); }
+[role="search"] fieldset > :is(button, a.button):hover { background-color: var(--accent); }
+[role="search"] fieldset > button + a.button { margin-inline-start: -1px; }
+.discover {
+  display: none; position: absolute; top: calc(100% - 1px); left: 0; right: 0; z-index: 1;
+  padding: var(--space-2) var(--space-4) var(--space-4); background-color: var(--card);
+  border: 1px solid var(--input); border-radius: 0 0 var(--radius-medium) var(--radius-medium); box-shadow: var(--shadow-large);
+}
+.discover:focus { outline: none; }
+.discover p { margin: 0 0 var(--space-2); }
+.discover nav { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-2); }
+.discover nav a { justify-content: flex-start; }
+[role="search"]:focus-within:has(input:placeholder-shown) .discover { display: block; }
+[role="search"]:focus-within:has(input:placeholder-shown) fieldset > :first-child { border-end-start-radius: 0; }
+[role="search"]:focus-within:has(input:placeholder-shown) fieldset > :last-child { border-end-end-radius: 0; }
+@media (max-width: 640px) { .discover nav { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+[data-topnav] > a { justify-self: start; }
+[data-topnav] .who { justify-self: end; flex-wrap: nowrap; } /* the search box narrows instead */
+[data-topnav] .who [popovertarget] { border-radius: var(--radius-full); }
+ot-dropdown button[role="menuitem"] { font-size: inherit; font-weight: inherit; } /* Sign out matches the links */
+@media (max-width: 640px) {
+  :root { --bar-h: 6.75rem; }
+  [data-topnav] { grid-template-columns: 1fr auto; }
+  [data-topnav] [role="search"] { grid-column: 1 / -1; grid-row: 2; }
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --bg: #12161b;
-    --surface: #1a2027;
-    --text: #e7ebef;
-    --muted: #9aa6b2;
-    --line: #2c343d;
-    --primary: #3fb68b;
-    --primary-ink: #0c1512;
-    --primary-soft: #1d3a30;
-    --accent: #f0a23b;
-    --danger: #f2827a;
-    --warn-bg: #3a2f16;
-    --shadow: none;
+/* Map pages (body.map-page: home, search, a building, a place, a route): the map fills the
+   window and nothing scrolls. The top bar floats over the map with no background of its own:
+   each control sits on its own raised surface, and the map still takes drags between them. */
+.map-page { height: 100dvh; overflow: hidden; }
+.map-page [data-topnav] { position: fixed; inset: 0 0 auto; background: none; border-bottom: 0; pointer-events: none; }
+.map-page [data-topnav] > * { pointer-events: auto; }
+/* The name is just the logotype over the map, like a watermark, with a halo in the page's
+   colour so it stays readable over the streets. */
+.map-page [data-topnav] > a { text-shadow: 0 0 2px var(--background), 0 0 2px var(--background), 0 0 4px var(--background); }
+.map-page [data-topnav] :is(fieldset, .who [popovertarget], .who .button) { box-shadow: var(--shadow-medium); }
+.map-page [data-topnav] .who .ghost { background-color: var(--card); }
+
+/* The map's footer (footer.map-foot), the top bar's counterpart: a strip across the bottom of
+   every map page with no background, holding the lunch you're planning in the middle and the
+   zoom buttons at the right. Panels and search results stop above it. --foot-h is its height.
+   On phones the zoom buttons sit above the lunch; on a building or place page, which has no
+   map on a phone, and on a route, where the map is a small strip, there are no zoom buttons. */
+:root { --foot-h: 4.5rem; }
+.map-foot {
+  position: fixed; inset: auto 0 0; z-index: 5; display: grid; grid-template-columns: 1fr auto 1fr; align-items: end;
+  gap: var(--space-3); padding: var(--space-2) var(--space-4) var(--space-6); pointer-events: none;
+}
+.map-foot > * { pointer-events: auto; }
+.map-foot .lunch-status { grid-column: 2; }
+.map-foot .map-zoom { grid-column: 3; justify-self: end; }
+@media (max-width: 640px) {
+  .map-page:has(.lunch-status):not(:has(> .panel)) { --foot-h: 7.75rem; } /* two rows */
+  .map-foot { grid-template-columns: minmax(0, 1fr); }
+  .map-foot .map-zoom { grid-area: 1 / 1; }
+  .map-foot .lunch-status { grid-area: 2 / 1; justify-self: center; }
+}
+
+/* A lunch you're planning, in the footer: its title, when it is and where it's at, opening the plan. */
+.lunch-status {
+  max-width: 100%; gap: var(--space-3); border-radius: var(--radius-full);
+  background-color: var(--card); box-shadow: var(--shadow-large); white-space: nowrap;
+}
+.lunch-status:hover { background-color: var(--accent); }
+
+/* Oat's toasts appear at the bottom middle; on map pages they go above the footer. */
+.map-page .toast-container[data-placement^="bottom"] { bottom: var(--foot-h); }
+/* Oat 1.1.0 fix: a long link in a toast ("Link copied: https://…") runs out of it on phones. */
+.toast-message { overflow-wrap: anywhere; }
+
+/* Panels over the map: a building, a place or a route (main.panel), on the left below the
+   top bar, scrolling on their own. A close button (.panel-close) at the top right goes back to
+   the map. On phones a building or place panel is the page instead, with the map hidden and
+   the top bar back to normal; a route panel (.with-map) sits under a strip of map. */
+.panel { position: relative; padding: var(--space-5) var(--container-pad) var(--space-8); background-color: var(--card); }
+.panel-close { position: absolute; top: var(--space-3); right: var(--space-3); }
+.panel h1 { font-size: var(--text-2); margin-top: 0; padding-inline-end: var(--space-10); }
+:is(.panel, .search-panel) h2 { font-size: var(--text-5); margin: var(--space-6) 0 var(--space-3); }
+@media (min-width: 769px) {
+  .panel {
+    position: fixed; top: var(--bar-h); left: var(--space-4); width: min(26rem, 100% - 2 * var(--space-4));
+    max-height: calc(100dvh - var(--bar-h) - var(--foot-h)); overflow-y: auto; padding: var(--space-6);
+    border: 1px solid var(--border); border-radius: var(--radius-large); box-shadow: var(--shadow-large);
+  }
+}
+@media (max-width: 768px) {
+  .map-page:has(> .panel:not(.with-map)) { height: auto; overflow: visible; }
+  .map-page:has(> .panel:not(.with-map)) :is(.map-full, .map-zoom) { display: none; }
+  .map-page:has(.lunch-status) .panel { padding-bottom: calc(var(--space-8) + var(--foot-h)); } /* the end clears the lunch */
+  .map-page:has(> .panel:not(.with-map)) [data-topnav] {
+    position: sticky; background-color: var(--background); border-bottom: 1px solid var(--border);
+  }
+  .map-page:has(> .panel.with-map) .map-full { bottom: auto; height: 45dvh; }
+  .map-page:has(> .panel.with-map) .map-zoom { display: none; } /* pinch instead: the strip is small */
+  .panel.with-map {
+    position: fixed; inset: 45dvh 0 0; overflow-y: auto;
+    border-top: 1px solid var(--border); border-radius: var(--radius-large) var(--radius-large) 0 0; box-shadow: var(--shadow-large);
   }
 }
 
-* { box-sizing: border-box; }
+/* The route form: From and To beside their menus, then the options on one line. */
+.route-form { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--space-3); align-items: center; }
+.route-form > label:has(select) { display: contents; }
+.route-form > :is(div, button) { grid-column: 1 / -1; justify-self: start; }
+.route-form .hstack { flex-wrap: wrap; row-gap: var(--space-1); }
 
-body {
-  margin: 0;
-  font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-  background: var(--bg);
-  color: var(--text);
+/* Search results drop down from the search box, over the map, and scroll on their own. The
+   category and sort menus and a close button sit at the top. */
+.search-panel {
+  position: fixed; top: var(--bar-h); left: 50%; translate: -50% 0; width: min(36rem, 100% - 2 * var(--container-pad));
+  max-height: calc(100dvh - var(--bar-h) - var(--foot-h)); overflow-y: auto; padding: var(--space-4);
+  background-color: var(--card); border: 1px solid var(--border); border-radius: var(--radius-large); box-shadow: var(--shadow-large);
+}
+.search-panel #filters select { flex: 1; min-width: 0; }
+.search-panel .panel-close { position: static; flex: none; }
+.search-panel h2:first-child { margin-top: 0; }
+
+/* Lists of rows: places, buildings, connections, plans, suggestions, reviews. */
+.rows > li { margin: 0; padding-block: var(--space-3); border-bottom: 1px solid var(--border); }
+.rows > li:last-child { border-bottom: 0; }
+
+/* Places (and buildings, in search results): the name with its details below, and on the
+   right the walk (.badge), the average rating (.score) and your own rating (.mine) under it.
+   In search results (.with-route) a Find route button gets a column at the far right. Rows
+   share the list's columns, so they line up. */
+.places { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: var(--space-4); }
+.places.with-route { grid-template-columns: minmax(0, 1fr) auto auto; }
+.places > li { grid-column: 1 / -1; display: grid; grid-template-columns: subgrid; row-gap: var(--space-1); align-items: center; }
+.places > li > a:not(.button) { grid-area: 1 / 1; }
+.places > li > small { grid-area: 2 / 1; }
+.places > li > .badge { grid-area: 1 / 2; justify-self: end; }
+.places > li > .score { grid-area: 2 / 2; justify-self: end; }
+.places > li:not(:has(> .badge)) > .score { grid-row: 1; } /* signed out: no walk */
+.places > li > .mine { grid-area: 3 / 2; justify-self: end; }
+.places > li > .button { grid-column: 3; grid-row: 1 / span 2; }
+@media (max-width: 640px) { /* no room for a third column: the button goes under the details */
+  .places.with-route { grid-template-columns: minmax(0, 1fr) auto; }
+  .places > li > .button { grid-area: 3 / 1; justify-self: start; margin-top: var(--space-1); }
 }
 
-a { color: var(--primary); text-underline-offset: 2px; }
-h1, h2, h3 { line-height: 1.2; margin: 0 0 .5rem; }
-h1 { font-size: 1.9rem; letter-spacing: -.01em; }
-h2 { font-size: 1.2rem; }
-h3 { font-size: 1rem; margin-top: 1rem; }
-p { margin: 0 0 .75rem; }
-code { font-size: .9em; background: var(--primary-soft); padding: .1em .35em; border-radius: 6px; }
+/* Your own rating: labelled "You", in ink rather than the average's gold. */
+.mine { white-space: nowrap; }
+.mine .stars { color: var(--primary); }
 
-/* Layout */
+/* Oat 1.1.0 fix: a column's offset (offset-N) is a variable that the columns of a grid nested
+   inside it inherit, so they come out wider. Each grid starts its columns with no offset. */
+.row { --offset: 0; }
 
-.topbar {
-  display: flex; align-items: center; gap: 1.25rem;
-  padding: .75rem clamp(1rem, 4vw, 2rem);
-  background: var(--surface); border-bottom: 1px solid var(--line);
-  position: sticky; top: 0; z-index: 10;
-}
-.brand { font-weight: 800; color: var(--text); text-decoration: none; display: flex; align-items: center; gap: .5rem; }
-.brand-mark {
-  width: 22px; height: 14px; border-radius: 4px; background: var(--primary);
-  box-shadow: inset 0 -4px 0 rgba(255, 255, 255, .35);
-}
-.mainnav { display: flex; gap: .25rem; flex-wrap: wrap; }
-.mainnav a { color: var(--muted); text-decoration: none; padding: .35rem .65rem; border-radius: 8px; font-weight: 500; }
-.mainnav a:hover { background: var(--primary-soft); color: var(--text); }
-.mainnav a[aria-current="page"] { background: var(--primary-soft); color: var(--primary); }
-.who { margin-left: auto; display: flex; align-items: center; gap: .75rem; white-space: nowrap; }
-.who .me { color: var(--text); font-weight: 600; text-decoration: none; }
+/* Support SkywayHero: the ways to help, two by two, with smaller headings. */
+.ways h2 { font-size: var(--text-4); margin-top: 0; }
 
-main { max-width: 1100px; margin: 0 auto; padding: 1.5rem clamp(1rem, 4vw, 2rem) 3rem; }
-.foot { text-align: center; color: var(--muted); font-size: .85rem; padding: 1rem 1rem 2rem; }
+/* Oat 1.1.0 fix: in a .small avatar group, the last avatar keeps the negative margin
+   that tucks each avatar under the next, so it overlaps whatever follows the group. */
+figure[data-variant="avatar"][role="group"] > figure[data-variant="avatar"]:last-child { margin-inline-end: 0; }
 
-.grid.two { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 1rem; align-items: start; }
-.plan-grid { grid-template-columns: minmax(0, 3fr) minmax(280px, 2fr); }
-@media (max-width: 800px) { .plan-grid { grid-template-columns: 1fr; } }
-.row { display: flex; gap: .75rem; flex-wrap: wrap; }
-.row > label { flex: 1 1 140px; }
-.stack { display: flex; flex-direction: column; gap: .75rem; }
-.narrow { max-width: 480px; margin-left: auto; margin-right: auto; }
-.wide { max-width: 760px; }
-.center { text-align: center; }
+/* Oat 1.1.0 fix: .icon buttons get a width but no height, so a button holding only an icon
+   collapses to the icon's height. Keep them square. */
+:is(button, a.button).icon { aspect-ratio: 1; }
 
-.card {
-  background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius);
-  padding: 1.25rem; box-shadow: var(--shadow); margin-bottom: 1rem;
-}
-.page-head { margin-bottom: 1.25rem; }
-.lead { font-size: 1.1rem; color: var(--muted); max-width: 60ch; }
-.muted { color: var(--muted); }
-.small { font-size: .85rem; }
-.eyebrow { text-transform: uppercase; letter-spacing: .06em; font-size: .75rem; font-weight: 700; color: var(--muted); margin-bottom: .25rem; }
-.meta { color: var(--muted); }
-.hint { color: var(--muted); font-size: .9rem; }
-.empty { color: var(--muted); padding: .5rem 0; }
-.error { color: var(--danger); font-weight: 500; }
-.count { color: var(--muted); font-size: .9rem; margin-bottom: .5rem; }
-.stats { color: var(--muted); text-align: center; margin-top: 2rem; }
-.crumbs { font-size: .9rem; color: var(--muted); margin-bottom: .5rem; }
-.actions { display: flex; gap: .5rem; flex-wrap: wrap; align-items: center; }
-.center .actions { justify-content: center; }
+/* A lunch plan's details, edited in place: the title box keeps the title's size. */
+.plan-edit input[name="title"] { font-size: var(--text-3); font-weight: var(--font-semibold); }
 
-/* Controls */
+/* Activity feed: long plans scroll inside the card. */
+.activity { max-height: 20rem; overflow-y: auto; }
 
-button, .button {
-  font: inherit; font-weight: 600; cursor: pointer;
-  display: inline-flex; align-items: center; gap: .35rem;
-  padding: .55rem 1rem; border-radius: 9px; border: 1px solid var(--primary);
-  background: var(--primary); color: var(--primary-ink); text-decoration: none;
-}
-button:hover, .button:hover { filter: brightness(1.07); }
-button.small, .button.small { padding: .3rem .65rem; font-size: .875rem; }
-button.ghost, .button.ghost { background: transparent; color: var(--primary); }
-button.on { background: var(--accent); border-color: var(--accent); color: #fff; }
-.linklike { background: none; border: 0; padding: 0; color: var(--primary); font-weight: 500; }
-.linklike.danger { color: var(--danger); }
-.htmx-request button, button.htmx-request { opacity: .7; }
-
-input, select, textarea {
-  font: inherit; color: var(--text); background: var(--surface);
-  border: 1px solid var(--line); border-radius: 9px; padding: .5rem .65rem; width: 100%;
-}
-input:focus, select:focus, textarea:focus { outline: 2px solid var(--primary); outline-offset: 1px; border-color: transparent; }
-label { display: flex; flex-direction: column; gap: .3rem; font-weight: 500; font-size: .95rem; }
-label.check { flex-direction: row; align-items: center; gap: .5rem; font-weight: 400; }
-label.check input { width: auto; }
-fieldset { border: 0; padding: 0; margin: 0; }
-legend { font-weight: 500; font-size: .95rem; margin-bottom: .2rem; }
-
-/* Home */
-
-.hero { padding: 2rem 0 1.5rem; }
-.hero h1 { font-size: clamp(2rem, 5vw, 3rem); }
-.search-big { display: flex; gap: .5rem; max-width: 620px; margin: 1rem 0; }
-.search-big input { font-size: 1.1rem; padding: .7rem .9rem; }
-.filters { display: flex; gap: .5rem; flex-wrap: wrap; margin-bottom: 1rem; }
-.filters input { flex: 3 1 240px; width: auto; }
-.filters select { flex: 1 1 150px; width: auto; }
-
-/* Places */
-
-.places { list-style: none; padding: 0; margin: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: .75rem; }
-.place {
-  background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius);
-  padding: .9rem 1rem; display: flex; flex-direction: column; gap: .25rem; box-shadow: var(--shadow);
-}
-.place-name { font-weight: 700; font-size: 1.05rem; text-decoration: none; color: var(--text); }
-.place-name:hover { color: var(--primary); }
-.place .meta { font-size: .9rem; }
-.place-foot { display: flex; justify-content: space-between; align-items: center; gap: .5rem; font-size: .9rem; margin-top: auto; }
-.walk { color: var(--primary); font-weight: 600; font-size: .9rem; white-space: nowrap; }
-.stars { color: var(--accent); letter-spacing: 1px; }
-.stars .off { color: var(--line); }
-.rating { font-weight: 600; }
+/* Star ratings. */
 .score { white-space: nowrap; }
-.description { max-width: 65ch; }
-.facts { display: grid; grid-template-columns: max-content 1fr; gap: .25rem 1rem; margin: 0 0 1rem; }
-.facts dt { color: var(--muted); }
-.facts dd { margin: 0; }
-.place-page { margin-bottom: 2rem; }
+.stars { color: var(--warning); letter-spacing: 1px; }
+.stars .off { color: var(--border); }
 
-.badge {
-  display: inline-block; font-size: .75rem; font-weight: 700; padding: .15rem .5rem; border-radius: 999px;
-  background: var(--primary-soft); color: var(--primary); white-space: nowrap; vertical-align: middle;
-}
-.badge.closed, .badge.status-cancelled { background: #f6dede; color: var(--danger); }
-.badge.warn { background: var(--warn-bg); color: #8a5a00; }
-.badge.open, .badge.status-open { background: var(--primary-soft); color: var(--primary); }
-.badge.status-decided { background: var(--accent); color: #fff; }
-
-/* Rows (buildings, connections, plans) */
-
-.rows { list-style: none; padding: 0; margin: 0; }
-.rows li { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem .75rem; padding: .6rem 0; border-bottom: 1px solid var(--line); }
-.rows li:last-child { border-bottom: 0; }
-.rows li > a { font-weight: 600; }
-.rows .end { margin-left: auto; display: inline-flex; align-items: center; gap: .5rem; }
-.rows.past { opacity: .75; }
-
-/* Map */
-
-.mapwrap { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: .5rem; margin: 1rem 0; overflow: auto; }
-svg.map { width: 100%; height: auto; max-height: 520px; display: block; }
-svg.map line.sky { stroke: #a9b4bf; stroke-width: 5; stroke-linecap: round; }
-svg.map line.sky.stairs { stroke-dasharray: 7 6; }
-svg.map line.sky.on { stroke: var(--accent); stroke-width: 7; }
-svg.map .bldg circle { fill: var(--surface); stroke: var(--primary); stroke-width: 3; }
-svg.map .bldg.on circle { fill: var(--primary); }
-svg.map .bldg.focus circle { stroke: var(--accent); stroke-width: 5; }
-svg.map .bldg text {
-  font-size: 11px; text-anchor: middle; fill: var(--muted); font-weight: 500;
-  paint-order: stroke; stroke: var(--surface); stroke-width: 4px; stroke-linejoin: round;
-}
-svg.map .bldg.on text, svg.map .bldg.focus text { fill: var(--text); font-weight: 700; }
-svg.map a:hover circle { fill: var(--primary-soft); }
-
-/* Building */
-
-.hours { border-collapse: collapse; width: 100%; }
-.hours th, .hours td { text-align: left; padding: .3rem 0; border-bottom: 1px solid var(--line); }
-.hours th { width: 4rem; color: var(--muted); font-weight: 500; }
-.hours tr.today th, .hours tr.today td { font-weight: 700; color: var(--text); }
-
-/* Route */
-
-.route-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: .75rem 1rem; align-items: end; }
-.route-form button { justify-self: start; }
-.route-result { margin: 1rem 0; }
-.total { font-size: 1.15rem; }
-.steps { padding-left: 1.25rem; margin: 0; }
-.steps li { padding: .4rem 0; }
-.steps li .walk, .steps li .badge { margin-left: .5rem; }
-
-/* Reviews */
-
-.reviews { max-width: 760px; }
-.review-form { margin: .75rem 0 .5rem; display: flex; flex-direction: column; gap: .75rem; }
-.stars-input { display: inline-flex; flex-direction: row-reverse; justify-content: flex-end; gap: .1rem; }
+/* Picking a rating: radio buttons drawn as stars, highest first. */
+.stars-input { display: inline-flex; flex-direction: row-reverse; justify-content: flex-end; gap: var(--space-1); }
 .stars-input input { position: absolute; opacity: 0; width: 1px; height: 1px; }
-.stars-input label { font-size: 1.8rem; color: var(--line); cursor: pointer; line-height: 1; }
+.stars-input label { font-size: 1.8rem; line-height: 1; color: var(--faint-foreground); cursor: pointer; }
 .stars-input input:checked ~ label,
-.stars-input label:hover, .stars-input label:hover ~ label { color: var(--accent); }
-.stars-input input:focus-visible + label { outline: 2px solid var(--primary); border-radius: 4px; }
-.review-list { list-style: none; padding: 0; margin: 1rem 0 0; }
-.review-list li { padding: .75rem 0; border-bottom: 1px solid var(--line); }
-.review-head { display: flex; gap: .5rem; align-items: baseline; flex-wrap: wrap; }
-.review-head time { color: var(--muted); font-size: .85rem; }
-.review-list p { margin: .35rem 0 0; }
+.stars-input label:hover, .stars-input label:hover ~ label { color: var(--warning); }
+.stars-input input:focus-visible + label { outline: 2px solid var(--ring); border-radius: var(--radius-small); }
 
-/* Lunch */
-
-.plan-head { margin-bottom: 1rem; }
-.share { display: flex; align-items: center; gap: .5rem; flex-wrap: wrap; margin-top: .5rem; }
-.people { list-style: none; padding: 0; margin: 0 0 .75rem; }
-.people li { display: flex; align-items: center; gap: .6rem; flex-wrap: wrap; padding: .45rem 0; }
-.people .who { flex: 1 1 auto; }
-.people .start { flex: 1 1 100%; flex-direction: row; align-items: center; font-weight: 400; color: var(--muted); }
-.people .start select { flex: 1; }
-.avatar {
-  width: 2rem; height: 2rem; border-radius: 50%; display: inline-grid; place-items: center;
-  background: var(--primary-soft); color: var(--primary); font-weight: 700; flex: none;
+/* The skyway map (SVG drawn by sql/components/map.sql) fills the window behind everything
+   (.map-full). The SVG fits the whole drawing in and the streets carry on to the edges.
+   --map-bg is the map's colour; the building names are outlined in it so they stay readable
+   over the skyways. */
+.map-full {
+  --map-bg: light-dark(var(--muted), var(--faint)); --street: light-dark(var(--background), var(--muted));
+  position: fixed; inset: 0; background-color: var(--map-bg);
 }
-.people li.me .avatar { background: var(--primary); color: var(--primary-ink); }
-.invite { display: flex; gap: .5rem; margin-top: .5rem; }
-.suggest { list-style: none; padding: 0; margin: 0; }
-.suggest li {
-  display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: .35rem 1rem; align-items: center;
-  padding: .7rem .5rem; border-bottom: 1px solid var(--line);
-}
-.suggest li:last-child { border-bottom: 0; }
-.suggest li.mine { background: var(--primary-soft); border-radius: 8px; }
-.s-main { display: flex; flex-direction: column; min-width: 0; }
-.s-main > a { font-weight: 700; }
-.s-facts { font-size: .9rem; }
-.s-votes { text-align: right; display: flex; flex-direction: column; align-items: flex-end; font-size: .9rem; }
-.s-votes .voters { max-width: 12rem; text-align: right; }
-.s-act { display: flex; gap: .35rem; justify-content: flex-end; }
-@media (max-width: 560px) {
-  .suggest li { grid-template-columns: minmax(0, 1fr) auto; }
-  .s-act { grid-column: 1 / -1; justify-content: flex-start; }
-}
-.decided { border: 2px solid var(--accent); }
-.decided h2 { font-size: 1.6rem; }
-.walks { list-style: none; padding: 0; margin: .75rem 0; }
-.walks li { padding: .3rem 0; }
-.activity { list-style: none; padding: 0; margin: 0; font-size: .9rem; max-height: 320px; overflow: auto; }
-.activity li { padding: .3rem 0; border-bottom: 1px dashed var(--line); }
-.activity time { color: var(--muted); margin-right: .4rem; font-variant-numeric: tabular-nums; }
-.plan-actions { text-align: right; }
-details.card summary { cursor: pointer; font-weight: 600; }
-details.card[open] summary { margin-bottom: .75rem; }
+.mapwrap, .map-view { position: relative; height: 100%; }
+svg.map { display: block; width: 100%; height: 100%; overflow: visible; } /* the streets run on past the drawing */
 
-/* Toasts */
-
-#toasts { position: fixed; bottom: 1rem; left: 50%; transform: translateX(-50%); display: flex; flex-direction: column; gap: .5rem; z-index: 50; width: min(92vw, 440px); }
-.toast {
-  background: var(--text); color: var(--bg); padding: .7rem 1rem; border-radius: 10px;
-  box-shadow: 0 6px 24px rgba(0, 0, 0, .2); transition: opacity .4s, transform .4s;
+/* Panning and zooming (Panzoom, set up in app.js): the map takes every drag, pinch and scroll.
+   The + and − buttons sit side by side in the footer, at the right. */
+.map-view { overflow: hidden; touch-action: none; }
+.map-zoom { margin: 0; border-radius: var(--radius-medium); box-shadow: var(--shadow-medium); }
+.map-zoom[hidden] { display: none; } /* Oat's menu.buttons would otherwise show it */
+.map-zoom button { background-color: var(--card); border: 1px solid var(--border); }
+.map-zoom button:hover { background-color: var(--accent); }
+.map-zoom > li { display: flex; margin: 0; } /* Oat gives list items a bottom margin */
+.map-zoom > li + li > button { margin-inline-start: -1px; }
+/* Every skyway looks the same; a planned route (.on) is drawn thicker and darker. Buildings
+   are rings (circle). Yours (.home) is a star (polygon), drawn like the rings for now; the one
+   the page is about, or a route's start (.focus), has a thick orange outline; a building that
+   is both gets both. */
+/* Streets go under everything, faint so the skyways and buildings stand out: bands a shade
+   off the map's colour (--street), with their names in them. They don't take clicks or drags. */
+svg.map .streets { pointer-events: none; }
+svg.map .streets line { stroke: var(--street); stroke-width: 11; }
+svg.map .streets text { font-size: 9px; text-anchor: middle; fill: var(--faint-foreground); }
+svg.map line.sky { stroke: var(--faint-foreground); stroke-width: 5; stroke-linecap: round; }
+svg.map line.sky.on { stroke: var(--primary); stroke-width: 7; }
+svg.map .bldg :is(circle, polygon) { fill: var(--card); stroke: var(--primary); stroke-width: 3; stroke-linejoin: round; }
+svg.map .bldg.on :is(circle, polygon) { fill: var(--primary); }
+svg.map .bldg.home polygon { stroke-width: 2.5; } /* a thinner outline keeps the star's middle open */
+svg.map .bldg.focus :is(circle, polygon) { stroke: var(--warning); stroke-width: 5; }
+svg.map .bldg.home.focus polygon { stroke-width: 3; }
+svg.map .bldg text {
+  font-size: 11px; font-weight: 500; text-anchor: middle; fill: var(--muted-foreground);
+  paint-order: stroke; stroke: var(--map-bg, var(--card)); stroke-width: 4px; stroke-linejoin: round;
 }
-.toast.error { background: var(--danger); color: #fff; }
-.toast.warn { background: var(--accent); color: #fff; }
-.toast.out { opacity: 0; transform: translateY(8px); }
+svg.map .bldg:is(.on, .home, .focus) text { fill: var(--foreground); font-weight: 700; }
+svg.map a:hover :is(circle, polygon) { fill: var(--accent); }
 
-@media (max-width: 640px) {
-  .topbar { flex-wrap: wrap; gap: .5rem 1rem; }
-  .mainnav { order: 3; width: 100%; }
-  h1 { font-size: 1.6rem; }
+/* htmx: a button waiting for the server. */
+.htmx-request button, button.htmx-request { opacity: .6; }
+
+/* Read by screen readers but not shown: the home page's heading. */
+.visually-hidden {
+  position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden;
+  clip-path: inset(50%); white-space: nowrap; border: 0;
 }

@@ -31,7 +31,7 @@ language sql stable security definer set search_path = '' as $$
    where p.code = plan_code
 $$;
 
--- Food places every participant (who has set a starting building) can reach at
+-- Restaurants and cafes every participant (who has set a starting building) can reach at
 -- lunch time within the plan's walking limit. "Fair" = the longest walk anyone
 -- has; total is the tie breaker.
 create or replace function internal.lunch_suggestions(pid bigint)
@@ -54,7 +54,7 @@ language sql stable as $$
   select b.id, r.max_s::int, r.total_s::int
     from reach r
     join data.live_businesses b on b.building_id = r.building_id
-    join data.categories c on c.id = b.category_id and c.kind = 'food'
+    join data.categories c on c.id = b.category_id and c.kind in ('restaurants', 'cafes')
     cross join plan
    where r.people = (select coalesce(sum(people), 0) from starts)
      and r.max_s <= plan.max_s

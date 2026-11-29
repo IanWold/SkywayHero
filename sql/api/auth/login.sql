@@ -10,7 +10,7 @@ begin
      and u.pw_hash = public.crypt(login.password, u.pw_hash);
 
   if uid is null then
-    return '<p class="error">Wrong email or password.</p>';
+    return internal.alert('Wrong email or password.');
   end if;
 
   perform internal.start_session(uid);

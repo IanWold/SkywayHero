@@ -10,11 +10,11 @@ declare
   new_slug text;
 begin
   if not internal.is_admin() then
-    return '<p class="error">Only admins can edit places.</p>';
+    return internal.alert('Only admins can edit places.');
   elsif trim(business_save.name) = '' or s = '' then
-    return '<p class="error">A name is required.</p>';
+    return internal.alert('A name is required.');
   elsif business_save.website <> '' and internal.safe_url(business_save.website) is null then
-    return '<p class="error">The website must start with http:// or https://</p>';
+    return internal.alert('The website must start with http:// or https://');
   end if;
 
   begin
@@ -47,11 +47,11 @@ begin
        where b.id = business_save.id::bigint and b.version = business_save.version::int
       returning b.slug into new_slug;
       if new_slug is null then
-        return '<p class="error">Someone else saved this place while you were editing. <a href="">Reload</a> to see their changes, then try again.</p>';
+        return internal.alert('Someone else saved this place while you were editing. <a href="">Reload</a> to see their changes, then try again.');
       end if;
     end if;
   exception when unique_violation then
-    return '<p class="error">Another place already uses that URL name.</p>';
+    return internal.alert('Another place already uses that URL name.');
   end;
 
   perform internal.redirect('/places/' || new_slug);

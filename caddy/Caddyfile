@@ -62,12 +62,14 @@
 	# Friendly routes -> RPC functions (query strings are kept)
 	rewrite / /rpc/home
 	rewrite /places /rpc/places
-	rewrite /buildings /rpc/buildings
 	rewrite /route /rpc/route
 	rewrite /lunch /rpc/lunch_home
 	rewrite /login /rpc/login_page
 	rewrite /signup /rpc/signup_page
 	rewrite /account /rpc/account
+	rewrite /reviews /rpc/reviews
+	rewrite /help /rpc/help
+	rewrite /support /rpc/support
 	rewrite /admin/places/new /rpc/business_edit
 
 	@place path_regexp place ^/places/([a-z0-9-]+)$

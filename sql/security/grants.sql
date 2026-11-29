@@ -5,7 +5,7 @@
 
 grant usage on schema api, internal, data to web_anon, web_user;
 
-grant select on data.buildings, data.building_hours, data.skyway_links, data.walk_edges,
+grant select on data.buildings, data.building_hours, data.skyway_links, data.walk_edges, data.streets,
                 data.categories, data.businesses, data.live_businesses, data.business_ratings
    to web_anon, web_user;
 
@@ -46,7 +46,7 @@ begin
        and p.proname = any (array[
          'account_save', 'review_save', 'review_delete', 'lunch_body',
          'lunch_create', 'lunch_join', 'lunch_leave', 'lunch_set_start', 'lunch_vote',
-         'lunch_decide', 'lunch_reopen', 'lunch_cancel', 'lunch_update', 'lunch_invite',
+         'lunch_edit', 'lunch_decide', 'lunch_reopen', 'lunch_cancel', 'lunch_update', 'lunch_invite',
          'business_edit', 'business_save', 'business_close'])
   loop
     execute format('revoke execute on function %s from web_anon', f);
