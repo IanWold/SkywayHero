@@ -219,6 +219,16 @@ svg.map { display: block; width: 100%; height: 100%; overflow: visible; } /* the
 .map-zoom button:hover { background-color: var(--accent); }
 .map-zoom > li { display: flex; margin: 0; } /* Oat gives list items a bottom margin */
 .map-zoom > li + li > button { margin-inline-start: -1px; }
+/* Zooming spreads the map out but keeps its marks the same size on screen, so marks that
+   crowd each other come apart as you zoom in. app.js sets --z, the pixels a map unit takes
+   on screen. Each building's marker and name (.mk) and each street name are drawn in pixels
+   round their spot and scaled by 1 / --z, and lines are as wide in pixels whatever the zoom.
+   Streets are the exception: they widen with the map up to a limit. Names that don't fit
+   at the zoom are hidden (.off). Without JavaScript --z is 1: everything is in map units. */
+svg.map { --z: 1; }
+svg.map :is(.mk, .streets text) { transform: scale(calc(1 / var(--z))); }
+svg.map .mk > :is(circle, polygon) { transform: scale(var(--dot, 1)); } /* smaller when zoomed far out */
+svg.map .off { display: none; }
 /* Every skyway looks the same; a planned route (.on) is drawn thicker and darker. Buildings
    are rings (circle). Yours (.home) is a star (polygon), drawn like the rings for now; the one
    the page is about, or a route's start (.focus), has a thick orange outline; a building that
@@ -226,10 +236,10 @@ svg.map { display: block; width: 100%; height: 100%; overflow: visible; } /* the
 /* Streets go under everything, faint so the skyways and buildings stand out: bands a shade
    off the map's colour (--street), with their names in them. They don't take clicks or drags. */
 svg.map .streets { pointer-events: none; }
-svg.map .streets line { stroke: var(--street); stroke-width: 11; }
+svg.map .streets line { stroke: var(--street); stroke-width: min(11px, 24px / var(--z)); } /* at most 24px on screen */
 svg.map .streets text { font-size: 9px; text-anchor: middle; fill: var(--faint-foreground); }
-svg.map line.sky { stroke: var(--faint-foreground); stroke-width: 5; stroke-linecap: round; }
-svg.map line.sky.on { stroke: var(--primary); stroke-width: 7; }
+svg.map line.sky { stroke: var(--faint-foreground); stroke-width: calc(5px / var(--z)); stroke-linecap: round; }
+svg.map line.sky.on { stroke: var(--primary); stroke-width: calc(7px / var(--z)); }
 svg.map .bldg :is(circle, polygon) { fill: var(--card); stroke: var(--primary); stroke-width: 3; stroke-linejoin: round; }
 svg.map .bldg.on :is(circle, polygon) { fill: var(--primary); }
 svg.map .bldg.home polygon { stroke-width: 2.5; } /* a thinner outline keeps the star's middle open */

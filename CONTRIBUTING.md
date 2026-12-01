@@ -20,7 +20,7 @@ The backlog is the repository's GitHub issues. Each feature issue has a "Keep it
 | Permissions | Roles, column grants, row-level security | `sql/security/` |
 | Place search | Generated `tsvector` + GIN, prefix matching, updates as you type; buildings too; six kinds of places (`internal.kinds()`) for Discover | `sql/components/places.sql`, `sql/lib/search.sql` |
 | Walking routes | Dijkstra over skyway links, respects building hours and stairs | `sql/lib/skyway.sql` |
-| Skyway map | SVG drawn by SQL from building and street coordinates, street names placed clear of everything else; panned and zoomed in the browser by Panzoom | `sql/components/map.sql`, `static/app.js` |
+| Skyway map | SVG drawn by SQL from building and street coordinates; panned and zoomed in the browser by Panzoom, with markers and names kept the same size on screen and only the names that fit at that zoom shown | `sql/components/map.sql`, `static/app.js`, `static/site.css` |
 | Page layout | Oat (a small CSS and JS library) styles plain HTML; the map fills the window on map pages, with panels over it | `sql/components/layout.sql`, `static/site.css` |
 | Reviews | Row-level security; soft delete; ratings read model refreshed by pg_cron | `sql/api/review/`, `sql/components/reviews.sql` |
 | Group lunch | Event sourcing (`data.events` → projections) | `sql/lib/events.sql`, `sql/api/lunch/` |
@@ -114,7 +114,7 @@ Things that cost time while building this, with PostgreSQL 17, PostgREST 16.6, M
 - `internal.h(null)` is null, so `coalesce('<p>' || internal.h(x) || '</p>', '')` leaves out the paragraph when `x` is null. `format()` prints null as an empty string.
 - A `select *` view keeps the column list it had when it was created, which is why views are re-created on every migrate.
 - `scripts/migrate.sh` re-creates functions but never drops them. A function you remove stays in the database (an endpoint stays reachable), and `create or replace` with different parameters makes a second function beside the old one, so calls become ambiguous. Drop the old one in a migration, as `sql/migrations/0002_redesign_kinds_of_places.sql` does.
-- JIT compilation can cost seconds when the planner badly overestimates rows, as with nested `generate_series` calls. `internal.map_streets()` turns it off with `set jit = off`.
+- JIT compilation can cost seconds when the planner badly overestimates rows, as with nested `generate_series` calls. Turn it off for that function with `set jit = off`.
 
 **PostgREST**
 - Form fields and query parameters must match the function's parameter names exactly; an extra or missing one is a 404 ("function not found"). htmx sends the enclosing form's fields with every non-GET request, so a button that posts to a different function must sit outside the form (like "Delete my review").
