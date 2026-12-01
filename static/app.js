@@ -1,380 +1,511 @@
-// SkywayHero browser glue: toasts, the copy-link button and panning and zooming the map.
-// Everything else is htmx. Toasts are Oat's (oat.min.js) and the map uses Panzoom
-// (panzoom.min.js); both load before this file.
+// SkywayHero's browser glue: toasts, the copy-link button and the map. Everything else is htmx.
+// Oat (toasts) and Panzoom (the map) load before this file.
 (function () {
   "use strict";
 
-  // internal.flash() kinds are info, warn and error; Oat's variants are info, warning and danger.
-  var VARIANTS = { warn: "warning", error: "danger" };
+  // internal.flash() kinds to Oat's toast variants
+  const TOAST_VARIANTS = { warn: "warning", error: "danger" };
 
   function toast(message, kind) {
     if (!message || !window.ot) return;
-    ot.toast(message, "", { variant: VARIANTS[kind] || "info", placement: "bottom-center" });
+    ot.toast(message, "", { variant: TOAST_VARIANTS[kind] || "info", placement: "bottom-center" });
   }
 
-  // internal.flash() in SQL sends HX-Trigger: {"flash": {"message": "...", "kind": "..."}}
-  document.body.addEventListener("flash", function (e) {
-    toast(e.detail && e.detail.message, e.detail && e.detail.kind);
-  });
+  // internal.flash() sends HX-Trigger: {"flash": {"message": "...", "kind": "..."}}
+  document.body.addEventListener("flash", (event) => toast(event.detail?.message, event.detail?.kind));
 
-  // PostgREST errors come back as JSON, and htmx doesn't swap 4xx/5xx responses.
-  document.body.addEventListener("htmx:responseError", function (e) {
-    var xhr = e.detail.xhr;
-    var msg = "Something went wrong (" + xhr.status + ").";
+  // htmx doesn't swap 4xx and 5xx responses, and PostgREST sends its errors as JSON.
+  document.body.addEventListener("htmx:responseError", (event) => {
+    const request = event.detail.xhr;
+    let message = `Something went wrong (${request.status}).`;
     try {
-      var body = JSON.parse(xhr.responseText);
-      if (body && body.message) msg = body.message;
+      message = JSON.parse(request.responseText)?.message || message;
     } catch (_) { /* not JSON */ }
-    toast(msg, "error");
+    toast(message, "error");
   });
 
-  document.body.addEventListener("htmx:sendError", function () {
+  document.body.addEventListener("htmx:sendError", () => {
     toast("Network error. Check your connection and try again.", "error");
   });
 
-  document.addEventListener("click", function (e) {
-    var btn = e.target.closest("[data-copy-path]");
-    if (!btn) return;
-    var url = location.origin + btn.getAttribute("data-copy-path");
+  document.addEventListener("click", (event) => {
+    const button = event.target.closest("[data-copy-path]");
+    if (!button) return;
+    const url = location.origin + button.getAttribute("data-copy-path");
     navigator.clipboard.writeText(url).then(
-      function () { toast("Link copied: " + url); },
-      function () { toast(url); });
+      () => toast("Link copied: " + url),
+      () => toast(url));
   });
 
-  // The skyway map fills the window and moves like a street map: drag it (one finger on a
-  // touch screen) to move it, and scroll (or pinch) to zoom; the buttons zoom too. The top bar
-  // and a panel down the left side cover part of the map, so the map keeps to what they leave
-  // in sight: you can move it until the edge of the drawing reaches the middle of that, and a
-  // building the page is about starts in sight. The map stays where you left it as you move
-  // between pages: see "Where the map starts". Zooming keeps the markers and names the same
-  // size on screen and shows the names that fit: see mapNames.
-  var VIEW = "map-view";  // sessionStorage: the last map view in this tab
+  // The map fills the window and pans and zooms like a street map. The top bar and a panel down
+  // the left can cover part of it, so it keeps to the visible area: it pans until the edge of the
+  // drawing reaches the middle of that area, and starts with what the page is about in view.
+  const SAVED_VIEW_KEY = "map-view";  // sessionStorage: where this tab last left a map
+  const MAX_PIXELS_PER_UNIT = 7;
+  const LABEL_LAYOUT_DELAY_MS = 100;
 
-  function lastView() {
+  function setUpMap(wrapper) {
+    const view = wrapper.querySelector(".map-view");
+    const svg = view?.querySelector("svg.map");
+    if (!svg || !window.Panzoom || !view.clientWidth) return;  // no map, or hidden behind a panel on a phone
+    const viewBox = svg.viewBox.baseVal;
+    const layoutLabels = createLabelLayout(svg);
+
+    function wholeMapPixelsPerUnit() {
+      return Math.min(view.clientWidth / viewBox.width, view.clientHeight / viewBox.height);
+    }
+
+    function maxScale() {
+      return Math.max(4, MAX_PIXELS_PER_UNIT / wholeMapPixelsPerUnit());
+    }
+
+    function visibleArea() {
+      const mapBox = view.getBoundingClientRect();
+      const area = { left: mapBox.left, top: mapBox.top, right: mapBox.right, bottom: mapBox.bottom };
+      const topBar = document.querySelector("[data-topnav]");
+      if (topBar) area.top = Math.max(area.top, topBar.getBoundingClientRect().bottom);
+      const panel = document.querySelector("main.panel");
+      if (panel) {
+        const panelBox = panel.getBoundingClientRect();
+        const coversLeftSide = panelBox.width && panelBox.right < mapBox.right && panelBox.left < mapBox.left + mapBox.width / 2
+          && panelBox.top < area.bottom && panelBox.bottom > area.top;
+        if (coversLeftSide) area.left = Math.max(area.left, panelBox.right);
+      }
+      return area;
+    }
+
+    function visibleCenterFromMapCenter() {
+      const mapBox = view.getBoundingClientRect(), area = visibleArea();
+      return { x: (area.left + area.right - mapBox.left - mapBox.right) / 2, y: (area.top + area.bottom - mapBox.top - mapBox.bottom) / 2 };
+    }
+
+    // Panzoom draws the map at scale(s) translate(x, y) about its middle, so a point d from the
+    // middle is drawn at s * (d + x).
+    function clampPan(scale, x, y) {
+      const center = visibleCenterFromMapCenter(), pixelsPerUnit = wholeMapPixelsPerUnit();
+      const halfWidth = viewBox.width * pixelsPerUnit / 2, halfHeight = viewBox.height * pixelsPerUnit / 2;
+      return {
+        x: clamp(x, center.x / scale - halfWidth, center.x / scale + halfWidth),
+        y: clamp(y, center.y / scale - halfHeight, center.y / scale + halfHeight),
+      };
+    }
+
+    // site.css draws markers and labels at a constant size on screen using --z.
+    let shownPixelsPerUnit = 0, labelLayoutTimer = 0;
+    function showZoom(scale, layOutLabelsNow) {
+      const pixelsPerUnit = wholeMapPixelsPerUnit() * scale;
+      if (pixelsPerUnit === shownPixelsPerUnit && !layOutLabelsNow) return;
+      shownPixelsPerUnit = pixelsPerUnit;
+      svg.style.setProperty("--z", pixelsPerUnit);
+      svg.style.setProperty("--dot", markerScale(pixelsPerUnit));
+      clearTimeout(labelLayoutTimer);
+      if (layOutLabelsNow) layoutLabels(pixelsPerUnit);
+      else labelLayoutTimer = setTimeout(() => layoutLabels(pixelsPerUnit), LABEL_LAYOUT_DELAY_MS);
+    }
+    showZoom(1, true);
+
+    let panzoom = null;  // assigned after Panzoom returns, but it calls setTransform before that
+    panzoom = Panzoom(svg, {
+      minScale: 1, maxScale: maxScale(), step: 0.5, cursor: "grab", touchAction: "none", pinchAndPan: true,
+      setTransform(element, { scale, x, y }) {
+        const pan = clampPan(scale, x, y);
+        element.style.transform = `scale(${scale}) translate(${pan.x}px, ${pan.y}px)`;
+        showZoom(scale);
+        if (!panzoom || (pan.x === x && pan.y === y)) return;
+        // Tell Panzoom where the map ended up, unless a newer move is already on its way.
+        const current = panzoom.getPan();
+        if (current.x === x && current.y === y && panzoom.getScale() === scale) {
+          panzoom.pan(pan.x, pan.y, { animate: false, silent: true, force: true });
+        }
+      },
+    });
+
+    view.addEventListener("wheel", panzoom.zoomWithWheel, { passive: false });
+    addEventListener("resize", () => {
+      if (!view.clientWidth) return;
+      panzoom.setOptions({ maxScale: maxScale() });
+      showZoom(panzoom.getScale());
+    });
+    handlePresses(view);
+    showZoomButtons(panzoom);
+
+    // The pan is saved in map units, so it still fits if the window changes size.
+    addEventListener("pagehide", () => {
+      if (!view.clientWidth) return;
+      const pan = panzoom.getPan(), pixelsPerUnit = wholeMapPixelsPerUnit();
+      try {
+        sessionStorage.setItem(SAVED_VIEW_KEY, JSON.stringify({ scale: panzoom.getScale(), x: pan.x / pixelsPerUnit, y: pan.y / pixelsPerUnit }));
+      } catch (_) { /* no storage: every page starts fresh */ }
+    });
+
+    // Where this tab last left a map, if that shows everything the page picks out (its building,
+    // or a route's start and stops). Otherwise twice the whole-map size on a narrow screen (less,
+    // if a route needs it to fit) and the whole map on a wide one, centred on what the page picks
+    // out, else your building, else the middle. A wide map only moves if that would be out of sight.
+    function startingView() {
+      const mapBox = view.getBoundingClientRect(), area = visibleArea();
+      const mapCenter = { x: mapBox.left + mapBox.width / 2, y: mapBox.top + mapBox.height / 2 };
+
+      // Where some markers are from the middle of the map, and how far apart, at scale 1.
+      function spreadOf(selector) {
+        const centers = Array.from(svg.querySelectorAll(`${selector} :is(circle, polygon)`), (marker) => {
+          const box = marker.getBoundingClientRect();
+          return { x: (box.left + box.right) / 2, y: (box.top + box.bottom) / 2 };
+        });
+        if (!centers.length) return null;
+        const left = Math.min(...centers.map((center) => center.x)), right = Math.max(...centers.map((center) => center.x));
+        const top = Math.min(...centers.map((center) => center.y)), bottom = Math.max(...centers.map((center) => center.y));
+        return { x: (left + right) / 2 - mapCenter.x, y: (top + bottom) / 2 - mapCenter.y, halfWidth: (right - left) / 2, halfHeight: (bottom - top) / 2 };
+      }
+
+      // Markers stay the same size on screen, so 16px around each one's middle is enough.
+      function shows(candidate, spread) {
+        const x = mapCenter.x + candidate.scale * (spread.x + candidate.x);
+        const y = mapCenter.y + candidate.scale * (spread.y + candidate.y);
+        const halfWidth = candidate.scale * spread.halfWidth + 16, halfHeight = candidate.scale * spread.halfHeight + 16;
+        return x - halfWidth >= area.left && x + halfWidth <= area.right && y - halfHeight >= area.top && y + halfHeight <= area.bottom;
+      }
+
+      const picked = spreadOf(".bldg:is(.focus, .on)");
+      const saved = savedView();
+      if (saved) {
+        const scale = clamp(saved.scale, 1, maxScale()), pixelsPerUnit = wholeMapPixelsPerUnit();
+        const candidate = { scale, ...clampPan(scale, saved.x * pixelsPerUnit, saved.y * pixelsPerUnit) };
+        if (!picked || shows(candidate, picked)) return candidate;
+      }
+
+      const target = picked || spreadOf(".bldg.home") || { x: 0, y: 0, halfWidth: 0, halfHeight: 0 };
+      const visibleWidth = area.right - area.left, visibleHeight = area.bottom - area.top;
+      let scale = visibleWidth < 640 ? 2 : 1;
+      if (target.halfWidth || target.halfHeight) {
+        scale = Math.max(1, Math.min(scale, 0.8 * visibleWidth / (2 * target.halfWidth), 0.8 * visibleHeight / (2 * target.halfHeight)));
+      }
+      const unmoved = { scale, x: 0, y: 0 };
+      if (scale === 1 && shows(unmoved, target)) return unmoved;
+      const center = visibleCenterFromMapCenter();
+      return { scale, ...clampPan(scale, center.x / scale - target.x, center.y / scale - target.y) };
+    }
+
+    // Panzoom moves the map back to where it started on a timer, so this waits a turn.
+    setTimeout(() => {
+      const start = startingView();
+      panzoom.zoom(start.scale, { animate: false });
+      panzoom.pan(start.x, start.y, { animate: false });
+      showZoom(start.scale, true);
+    });
+  }
+
+  function savedView() {
     try {
-      var v = JSON.parse(sessionStorage.getItem(VIEW));
-      if (v && isFinite(v.scale) && isFinite(v.x) && isFinite(v.y)) return v;
+      const saved = JSON.parse(sessionStorage.getItem(SAVED_VIEW_KEY));
+      if (saved && isFinite(saved.scale) && isFinite(saved.x) && isFinite(saved.y)) return saved;
     } catch (_) { /* no storage, or not ours */ }
     return null;
   }
 
-  function setUpMap(wrap) {
-    var view = wrap.querySelector(".map-view");
-    var svg = view && view.querySelector("svg.map");
-    if (!svg || !window.Panzoom || !view.clientWidth) return;  // no map, or hidden behind a panel on a phone
-    var vb = svg.viewBox.baseVal;
-
-    // The part of the map in sight (in window coordinates): below the top bar, and right of a
-    // panel down the left side.
-    function sight() {
-      var r = view.getBoundingClientRect(), s = { left: r.left, top: r.top, right: r.right, bottom: r.bottom };
-      var bar = document.querySelector("[data-topnav]"), panel = document.querySelector("main.panel");
-      if (bar) s.top = Math.max(s.top, bar.getBoundingClientRect().bottom);
-      if (panel) {
-        var p = panel.getBoundingClientRect();
-        if (p.width && p.right < r.right && p.left < r.left + r.width / 2 && p.top < s.bottom && p.bottom > s.top) s.left = Math.max(s.left, p.right);
-      }
-      return s;
-    }
-    // Where the middle of what's in sight is, from the middle of the map, and the size of a
-    // map unit at the whole-map size (the SVG fits the drawing in).
-    function middle() {
-      var r = view.getBoundingClientRect(), s = sight();
-      return { x: (s.left + s.right - r.left - r.right) / 2, y: (s.top + s.bottom - r.top - r.bottom) / 2, sight: s, box: r };
-    }
-    function unit() { return Math.min(view.clientWidth / vb.width, view.clientHeight / vb.height); }
-    // The most the map zooms in: until a map unit takes 7px on screen. That's four times the
-    // whole-map size on a wide screen, and more on a phone, so a phone can get as close.
-    function maxScale() { return Math.max(4, 7 / unit()); }
-
-    // The markers and names keep their size: site.css divides it by --z, the pixels a map unit
-    // takes on screen, and shrinks the markers by --dot when zoomed far out. Which names fit
-    // depends on it too, so they're placed again once the zoom stops changing (or at once, as
-    // the map starts).
-    var placeNames = mapNames(svg), shown = 0, timer = 0;
-    function zoomTo(scale, now) {
-      var z = unit() * scale;
-      if (z === shown && !now) return;
-      shown = z;
-      svg.style.setProperty("--z", z);
-      svg.style.setProperty("--dot", dotScale(z));
-      clearTimeout(timer);
-      if (now) placeNames(z);
-      else timer = setTimeout(function () { placeNames(z); }, 100);
-    }
-    zoomTo(1, true);
-
-    // Panzoom draws the map at scale(s) translate(x, y) from its middle, so a point d from the
-    // middle is drawn at s * (d + x). This keeps the point in the middle of what's in sight on
-    // the drawing, and tells Panzoom where the map ended up, unless a newer move is already on
-    // its way (Panzoom draws each move on the next frame).
-    var pz;
-    function keep(s, x, y) {
-      var m = middle(), k = unit(), hw = vb.width * k / 2, hh = vb.height * k / 2;
-      return [Math.max(m.x / s - hw, Math.min(m.x / s + hw, x)), Math.max(m.y / s - hh, Math.min(m.y / s + hh, y))];
-    }
-    pz = Panzoom(svg, {
-      minScale: 1, maxScale: maxScale(), step: 0.5, cursor: "grab", touchAction: "none", pinchAndPan: true,
-      setTransform: function (el, t) {
-        var p = keep(t.scale, t.x, t.y);
-        el.style.transform = "scale(" + t.scale + ") translate(" + p[0] + "px, " + p[1] + "px)";
-        zoomTo(t.scale);
-        if (!pz || (p[0] === t.x && p[1] === t.y)) return;
-        var now = pz.getPan();
-        if (now.x === t.x && now.y === t.y && pz.getScale() === t.scale) pz.pan(p[0], p[1], { animate: false, silent: true, force: true });
-      }
-    });
-
-    view.addEventListener("wheel", pz.zoomWithWheel, { passive: false });
-    addEventListener("resize", function () {
-      if (!view.clientWidth) return;
-      pz.setOptions({ maxScale: maxScale() });
-      zoomTo(pz.getScale());
-    });
-
-    // A drag that ends on a building isn't a click on it. Panzoom stops a press on the map
-    // from taking the focus, so this takes it away from the search box (closing Discover).
-    var down = null, dragged = false;
-    view.addEventListener("pointerdown", function (e) {
-      var a = document.activeElement;
-      if (a && a !== document.body && !view.contains(a)) a.blur();
-      down = [e.clientX, e.clientY]; dragged = false;
+  // A drag that ends on a building isn't a click on it. Panzoom keeps a press on the map from
+  // taking the focus, so this takes it from the search box instead (closing Discover).
+  function handlePresses(view) {
+    let pressedAt = null, dragged = false;
+    view.addEventListener("pointerdown", (event) => {
+      const focused = document.activeElement;
+      if (focused && focused !== document.body && !view.contains(focused)) focused.blur();
+      pressedAt = { x: event.clientX, y: event.clientY };
+      dragged = false;
     }, true);
-    view.addEventListener("pointermove", function (e) {
-      if (down && Math.abs(e.clientX - down[0]) + Math.abs(e.clientY - down[1]) > 6) dragged = true;
+    view.addEventListener("pointermove", (event) => {
+      if (pressedAt && Math.abs(event.clientX - pressedAt.x) + Math.abs(event.clientY - pressedAt.y) > 6) dragged = true;
     }, true);
-    view.addEventListener("pointerup", function () { down = null; }, true);
-    view.addEventListener("click", function (e) {
-      if (dragged) { e.preventDefault(); e.stopPropagation(); }
+    view.addEventListener("pointerup", () => { pressedAt = null; }, true);
+    view.addEventListener("click", (event) => {
+      if (dragged) { event.preventDefault(); event.stopPropagation(); }
     }, true);
+  }
 
-    // The zoom buttons are in the page's footer.
-    document.querySelectorAll("[data-map-zoom]").forEach(function (b) {
-      b.addEventListener("click", function () {
-        if (b.getAttribute("data-map-zoom") === "in") pz.zoomIn();
-        else pz.zoomOut();
+  function showZoomButtons(panzoom) {
+    for (const button of document.querySelectorAll("[data-map-zoom]")) {
+      button.addEventListener("click", () => {
+        if (button.getAttribute("data-map-zoom") === "in") panzoom.zoomIn();
+        else panzoom.zoomOut();
       });
-    });
-    var buttons = document.querySelector(".map-zoom");
+    }
+    const buttons = document.querySelector(".map-zoom");
     if (buttons) buttons.hidden = false;
-
-    // Where the map starts. Leaving a page remembers its view for this tab, and the next
-    // map starts there, so a building you open from the map stays where it was. A page that
-    // picks out a building (.focus: a building or a place's page) or a route (.focus at the
-    // start, .on along it) only does that if all of it is in sight in that view. Otherwise a
-    // narrow map starts at twice the size (less, if that's what it takes to fit a route in),
-    // and a wide one at the whole-map size, with what the page picks out, else your building
-    // (.home), else the middle of the drawing, in the middle of what's in sight (a wide map
-    // only moves if it would be out of sight). The pan is kept in map units, so it survives a
-    // change of window size.
-    addEventListener("pagehide", function () {
-      if (!view.clientWidth) return;
-      var p = pz.getPan(), k = unit();
-      try {
-        sessionStorage.setItem(VIEW, JSON.stringify({ scale: pz.getScale(), x: p.x / k, y: p.y / k }));
-      } catch (_) { /* no storage: every page starts fresh */ }
-    });
-
-    // This waits a turn because Panzoom, when it starts, moves the map back to its start
-    // position on a timer.
-    setTimeout(function () {
-      var m = middle(), k = unit(), s = m.sight, c = { x: m.box.left + m.box.width / 2, y: m.box.top + m.box.height / 2 };
-      // Some markers: the middle of them, from the middle of the map, and how far their middles
-      // spread either side of it, at the whole-map size.
-      function box(sel) {
-        var els = svg.querySelectorAll(sel), l = Infinity, t = Infinity, r = -Infinity, b = -Infinity;
-        if (!els.length) return null;
-        els.forEach(function (el) {
-          var q = el.getBoundingClientRect(), x = (q.left + q.right) / 2, y = (q.top + q.bottom) / 2;
-          l = Math.min(l, x); t = Math.min(t, y); r = Math.max(r, x); b = Math.max(b, y);
-        });
-        return { x: (l + r) / 2 - c.x, y: (t + b) / 2 - c.y, rx: (r - l) / 2, ry: (b - t) / 2 };
-      }
-      // A view is [zoom, pan x, pan y]. Are the markers wholly in sight in it? A marker is the
-      // same size at any zoom, so 16px round each middle is enough.
-      function inSight(v, bx) {
-        var x = c.x + v[0] * (bx.x + v[1]), y = c.y + v[0] * (bx.y + v[2]), rx = v[0] * bx.rx + 16, ry = v[0] * bx.ry + 16;
-        return x - rx >= s.left && x + rx <= s.right && y - ry >= s.top && y + ry <= s.bottom;
-      }
-      // What the page picks out: its building (.focus), or a route's start (.focus) and stops (.on).
-      var picked = box(".bldg:is(.focus, .on) :is(circle, polygon)"), last = lastView(), v = null;
-      if (last) {
-        var ls = Math.max(1, Math.min(maxScale(), last.scale));
-        v = [ls].concat(keep(ls, last.x * k, last.y * k));
-        if (picked && !inSight(v, picked)) v = null;
-      }
-      if (!v) {
-        var w = s.right - s.left, z = w < 640 ? 2 : 1;
-        var bx = picked || box(".bldg.home :is(circle, polygon)") || { x: 0, y: 0, rx: 0, ry: 0 };
-        if (bx.rx || bx.ry) z = Math.max(1, Math.min(z, 0.8 * w / (2 * bx.rx), 0.8 * (s.bottom - s.top) / (2 * bx.ry)));  // a route fits
-        v = [z, 0, 0];
-        if (z > 1 || !inSight(v, bx)) v = [z].concat(keep(z, m.x / z - bx.x, m.y / z - bx.y));
-      }
-      pz.zoom(v[0], { animate: false });
-      pz.pan(v[1], v[2], { animate: false });
-      zoomTo(v[0], true);
-    });
   }
 
-  // Which names the map shows at a zoom (z: the pixels a map unit takes on screen). A
-  // building's name goes under its marker, and the most important buildings come first (the
-  // SQL draws them last): a name is shown if it's inside the drawing and clear of the other
-  // markers and the names already shown. Then the streets, longest first, get names along
-  // them: one in each 300px stretch of a street, as near the stretch's middle as fits, and
-  // 200px or more from its other names. A street name must lie along its street, inside the
-  // drawing, and clear of the markers, the names, the skyways and the other streets.
-  // Everything is measured in pixels at that zoom across the whole drawing, so panning
-  // changes nothing.
-  function mapNames(svg) {
-    var NS = "http://www.w3.org/2000/svg", vb = svg.viewBox.baseVal;
-    var CELL = 64, STEP = 6, STRETCH = 300, APART = 200, HALF = 4.5;  // HALF: half a street name's height
-    function line(l) { return [l.x1.baseVal.value, l.y1.baseVal.value, l.x2.baseVal.value, l.y2.baseVal.value]; }
+  // Zoomed far out, as on a phone showing the whole map, markers shrink with the map so they
+  // don't all run together.
+  const FULL_SIZE_MARKERS_FROM = 1.4;  // screen pixels per map unit
 
-    // Each building: its spot (in map units), its marker's radius and its name's box, which
-    // are in pixels, measured once. The most important first.
-    var bldgs = [].map.call(svg.querySelectorAll(".bldg"), function (g) {
-      var at = g.transform.baseVal.consolidate().matrix, mk = g.querySelector(".mk > :first-child"), t = g.querySelector(".mk > text");
-      var m = mk.getBBox(), b = t.getBBox(), sw = parseFloat(getComputedStyle(mk).strokeWidth) || 0;
-      return { x: at.e, y: at.f, r: Math.max(m.width, m.height) / 2 + sw / 2, text: t,
-               nx: b.x + b.width / 2, ny: b.y + b.height / 2, hw: b.width / 2, hh: b.height / 2 };
-    }).reverse();
-    var skyways = [].map.call(svg.querySelectorAll("line.sky"), line);
-    // Each street: its name, how long its name is (half, in pixels), and its rows. The names
-    // shown go in a group of their own after the streets, so they're drawn over them.
-    var layer = svg.querySelector(".streets"), names = layer && layer.appendChild(document.createElementNS(NS, "g"));
-    var streets = [].map.call(svg.querySelectorAll(".streets > [data-name]"), function (g) {
-      var t = names.appendChild(document.createElementNS(NS, "text")), rows = [].map.call(g.querySelectorAll("line"), line);
-      t.textContent = g.getAttribute("data-name");
-      return { name: t.textContent, text: t, rows: rows,
-               len: rows.reduce(function (n, w) { return n + Math.hypot(w[2] - w[0], w[3] - w[1]); }, 0) };
-    });
-    streets.forEach(function (st) { st.hl = st.text.getComputedTextLength() / 2; });
-    if (names) names.textContent = "";
-    streets.sort(function (a, b) { return b.len - a.len; });
+  function markerScale(pixelsPerUnit) {
+    return Math.min(1, pixelsPerUnit / FULL_SIZE_MARKERS_FROM);
+  }
 
-    return function (z) {
-      var W = vb.width * z, H = vb.height * z, grid = new Map(), most = 0, stamp = 0;
-      // Everything is a line with a width either side of it (r): a marker is a line of no
-      // length, and a name the line through its middle. They go in a grid of 64px cells, a
-      // long one in short pieces so each piece covers few cells.
-      function cells(x0, y0, x1, y1, f) {
-        for (var i = Math.floor(x0 / CELL); i <= Math.floor(x1 / CELL); i++)
-          for (var j = Math.floor(y0 / CELL); j <= Math.floor(y1 / CELL); j++) f(i * 65536 + j);
-      }
-      function add(o) {
-        most = Math.max(most, o.r);
-        var n = Math.ceil(Math.hypot(o.bx - o.ax, o.by - o.ay) / CELL) || 1;
-        for (var p = 0; p < n; p++) {
-          var x0 = o.ax + (o.bx - o.ax) * p / n, y0 = o.ay + (o.by - o.ay) * p / n;
-          var x1 = o.ax + (o.bx - o.ax) * (p + 1) / n, y1 = o.ay + (o.by - o.ay) * (p + 1) / n;
-          cells(Math.min(x0, x1) - o.r, Math.min(y0, y1) - o.r, Math.max(x0, x1) + o.r, Math.max(y0, y1) + o.r, function (k) {
-            var c = grid.get(k);
-            if (c) c.push(o); else grid.set(k, [o]);
-          });
-        }
-        return o;
-      }
-      // Does o touch anything already there that it must keep clear of (avoid(that) is true)?
-      function blocked(o, avoid) {
-        var hit = false, r = o.r + most;
-        stamp++;
-        cells(Math.min(o.ax, o.bx) - r, Math.min(o.ay, o.by) - r, Math.max(o.ax, o.bx) + r, Math.max(o.ay, o.by) + r, function (k) {
-          var c = grid.get(k);
-          for (var i = 0; !hit && c && i < c.length; i++) {
-            var q = c[i];
-            if (q.seen === stamp) continue;
-            q.seen = stamp;
-            hit = avoid(q) && segDist(o.ax, o.ay, o.bx, o.by, q.ax, q.ay, q.bx, q.by) < o.r + q.r;
-          }
-        });
-        return hit;
-      }
+  // Labels are shown only where they fit at the current zoom. Building labels go first, most
+  // important building first, each clear of the other markers and labels. Then the longest
+  // streets first get labels along them, one per stretch, as near its middle as fits, clear of
+  // the markers, labels, skyways and other streets. Everything is measured in screen pixels
+  // across the whole drawing, so panning changes nothing; only zooming does.
+  const SVG_NS = "http://www.w3.org/2000/svg";
+  const STREET_LABEL_STRETCH = 300;
+  const SAME_STREET_LABEL_DISTANCE = 200;
+  const STREET_LABEL_NUDGE = 6;
+  const STREET_LABEL_HALF_HEIGHT = 4.5;
+  const ON_STREET_TOLERANCE = 1.5;
+  // A street label keeps this far, plus its half height, from other streets' and skyways' centre lines.
+  const STREET_CLEARANCE = 2.5;
+  const SKYWAY_CLEARANCE = 1;
 
-      var dot = dotScale(z);
-      bldgs.forEach(function (b) { add({ ax: b.x * z, ay: b.y * z, bx: b.x * z, by: b.y * z, r: b.r * dot, b: b }); });
-      bldgs.forEach(function (b) {
-        var x = b.x * z + b.nx, y = b.y * z + b.ny, w = Math.max(0, b.hw - b.hh);
-        var o = { ax: x - w, ay: y, bx: x + w, by: y, r: b.hh, name: true };
-        var show = o.ax - o.r >= 0 && o.bx + o.r <= W && !blocked(o, function (q) { return q.b ? q.b !== b : q.name; });
-        if (show) add(o);
-        b.text.classList.toggle("off", !show);
-      });
-      if (!names) return;
+  function createLabelLayout(svg) {
+    const viewBox = svg.viewBox.baseVal;
+    const buildings = measureBuildings(svg);
+    const skyways = Array.from(svg.querySelectorAll("line.sky"), lineSegment);
+    const streetLabels = svg.querySelector(".streets")?.appendChild(document.createElementNS(SVG_NS, "g"));
+    const streets = streetLabels ? measureStreets(svg, streetLabels) : [];
 
-      skyways.forEach(function (s) { add({ ax: s[0] * z, ay: s[1] * z, bx: s[2] * z, by: s[3] * z, r: 1 }); });
-      streets.forEach(function (st) {
-        st.px = st.rows.map(function (w) { return [w[0] * z, w[1] * z, w[2] * z, w[3] * z]; });
-        st.px.forEach(function (w) {
-          if (Math.max(w[0], w[2]) < -CELL || Math.min(w[0], w[2]) > W + CELL || Math.max(w[1], w[3]) < -CELL || Math.min(w[1], w[3]) > H + CELL) return;
-          add({ ax: w[0], ay: w[1], bx: w[2], by: w[3], r: 2.5, row: st });
-        });
-      });
-      // Does a name lie along its street? Its ends and the points a quarter of the way along
-      // must each be on one of the street's rows, so it can run on from one row to the next.
-      function along(o, st) {
-        for (var f = 0; f <= 4; f++) {
-          var x = o.ax + (o.bx - o.ax) * f / 4, y = o.ay + (o.by - o.ay) * f / 4;
-          if (!st.px.some(function (w) { return ptSeg(x, y, w[0], w[1], w[2], w[3]) < 1.5; })) return false;
-        }
-        return true;
-      }
-      var shown = document.createDocumentFragment();
-      streets.forEach(function (st) {
-        var hl = st.hl, done = [];
-        st.px.forEach(function (w) {
-          var len = Math.hypot(w[2] - w[0], w[3] - w[1]);
-          if (!len) return;
-          var ux = (w[2] - w[0]) / len, uy = (w[3] - w[1]) / len, n = Math.max(1, Math.round(len / STRETCH)), sl = len / n;
-          for (var i = 0; i < n; i++) {
-            // the stretch's middle, then 6px either side, 12px, and so on to a quarter of the stretch
-            for (var j = 0; j <= 2 * Math.floor(sl / 4 / STEP); j++) {
-              var d = (i + 0.5) * sl + (j % 2 ? 1 : -1) * Math.ceil(j / 2) * STEP, x = w[0] + ux * d, y = w[1] + uy * d;
-              var o = { ax: x - ux * hl, ay: y - uy * hl, bx: x + ux * hl, by: y + uy * hl, r: HALF, name: true };
-              if (Math.min(o.ax, o.bx) < 0 || Math.max(o.ax, o.bx) > W || Math.min(o.ay, o.by) < 0 || Math.max(o.ay, o.by) > H) continue;
-              if (done.some(function (p) { return Math.hypot(p[0] - x, p[1] - y) < APART; })) continue;
-              if ((d < hl || d > len - hl) && !along(o, st)) continue;
-              if (blocked(o, function (q) { return q.row !== st; })) continue;
-              add(o);
-              done.push([x, y]);
-              shown.appendChild(streetName(st.name, x / z, y / z, ux, uy));
-              break;
-            }
-          }
-        });
-      });
-      names.replaceChildren(shown);
+    return function layoutLabels(pixelsPerUnit) {
+      const drawing = { width: viewBox.width * pixelsPerUnit, height: viewBox.height * pixelsPerUnit };
+      const grid = new CollisionGrid(64);
+      placeBuildingLabels(buildings, grid, pixelsPerUnit, drawing);
+      if (!streetLabels) return;
+      const placed = placeStreetLabels(streets, skyways, grid, pixelsPerUnit, drawing);
+      streetLabels.replaceChildren(...placed.map((label) => streetLabelElement(label, pixelsPerUnit)));
     };
+  }
 
-    // A street name at (x, y) in map units, along the direction (ux, uy), turned so it reads
-    // left to right. Its text is drawn in pixels (site.css scales it).
-    function streetName(name, x, y, ux, uy) {
-      var a = Math.atan2(uy, ux) * 180 / Math.PI;
-      if (a > 90) a -= 180; else if (a <= -90) a += 180;
-      var g = document.createElementNS(NS, "g"), t = g.appendChild(document.createElementNS(NS, "text"));
-      g.setAttribute("transform", "translate(" + x.toFixed(1) + " " + y.toFixed(1) + ") rotate(" + a.toFixed(1) + ")");
-      t.setAttribute("dy", ".35em");
-      t.textContent = name;
-      return g;
+  // Positions are in map units; markers and labels are drawn in screen pixels around them. The SQL
+  // draws the most important buildings last.
+  function measureBuildings(svg) {
+    return Array.from(svg.querySelectorAll(".bldg"), (group) => {
+      const position = group.transform.baseVal.consolidate().matrix;
+      const marker = group.querySelector(".mk > :is(circle, polygon)");
+      const label = group.querySelector(".mk > text");
+      const markerBox = marker.getBBox(), labelBox = label.getBBox();
+      const strokeWidth = parseFloat(getComputedStyle(marker).strokeWidth) || 0;
+      return {
+        x: position.e,
+        y: position.f,
+        markerRadius: Math.max(markerBox.width, markerBox.height) / 2 + strokeWidth / 2,
+        label,
+        labelOffsetX: labelBox.x + labelBox.width / 2,
+        labelOffsetY: labelBox.y + labelBox.height / 2,
+        labelHalfWidth: labelBox.width / 2,
+        labelHalfHeight: labelBox.height / 2,
+      };
+    }).reverse();
+  }
+
+  // Longest first. The labels are measured together so the browser lays out text only once.
+  function measureStreets(svg, labelGroup) {
+    const streets = Array.from(svg.querySelectorAll(".streets > [data-name]"), (group) => {
+      const segments = Array.from(group.querySelectorAll("line"), lineSegment);
+      const length = segments.reduce((total, segment) => total + segmentLength(segment), 0);
+      return { name: group.getAttribute("data-name"), segments, length };
+    });
+    const texts = streets.map((street) => labelGroup.appendChild(textElement(street.name)));
+    streets.forEach((street, index) => { street.labelHalfLength = texts[index].getComputedTextLength() / 2; });
+    labelGroup.replaceChildren();
+    return streets.sort((a, b) => b.length - a.length);
+  }
+
+  function placeBuildingLabels(buildings, grid, pixelsPerUnit, drawing) {
+    const markerSize = markerScale(pixelsPerUnit);
+    for (const building of buildings) {
+      const x = building.x * pixelsPerUnit, y = building.y * pixelsPerUnit;
+      grid.add({ x1: x, y1: y, x2: x, y2: y, radius: building.markerRadius * markerSize, kind: "marker", building });
+    }
+    for (const building of buildings) {
+      const centerX = building.x * pixelsPerUnit + building.labelOffsetX;
+      const centerY = building.y * pixelsPerUnit + building.labelOffsetY;
+      const halfLength = Math.max(0, building.labelHalfWidth - building.labelHalfHeight);
+      const label = { x1: centerX - halfLength, y1: centerY, x2: centerX + halfLength, y2: centerY, radius: building.labelHalfHeight, kind: "label" };
+      const fits = isInside(label, drawing)
+        && !grid.collides(label, (other) => other.kind === "label" || (other.kind === "marker" && other.building !== building));
+      if (fits) grid.add(label);
+      building.label.classList.toggle("off", !fits);
     }
   }
 
-  // Zoomed far out (a map unit under 1.4px on screen, as on a phone showing the whole map),
-  // the markers shrink with the map, so they don't all run together.
-  function dotScale(z) { return Math.min(1, z / 1.4); }
+  function placeStreetLabels(streets, skyways, grid, pixelsPerUnit, drawing) {
+    for (const skyway of skyways) {
+      grid.add({ ...scaleSegment(skyway, pixelsPerUnit), radius: SKYWAY_CLEARANCE, kind: "skyway" });
+    }
+    for (const street of streets) {
+      street.scaledSegments = street.segments.map((segment) => scaleSegment(segment, pixelsPerUnit));
+      for (const segment of street.scaledSegments) grid.add({ ...segment, radius: STREET_CLEARANCE, kind: "street", street });
+    }
 
-  // Distances: from a point to the segment ab, and between the segments ab and cd (0 if
-  // they cross).
-  function ptSeg(px, py, ax, ay, bx, by) {
-    var vx = bx - ax, vy = by - ay, l = vx * vx + vy * vy;
-    var t = l ? Math.max(0, Math.min(1, ((px - ax) * vx + (py - ay) * vy) / l)) : 0;
-    return Math.hypot(px - ax - t * vx, py - ay - t * vy);
+    const placed = [];
+    for (const street of streets) {
+      const placedOnStreet = [];
+      const fits = (label) => isInside(label, drawing)
+        && placedOnStreet.every((other) => Math.hypot(other.centerX - label.centerX, other.centerY - label.centerY) >= SAME_STREET_LABEL_DISTANCE)
+        && (label.withinSegment || liesAlong(label, street.scaledSegments))
+        && !grid.collides(label, (other) => other.kind !== "street" || other.street !== street);
+      for (const segment of street.scaledSegments) {
+        for (const candidates of streetLabelCandidates(street, segment)) {
+          const label = candidates.find(fits);
+          if (!label) continue;
+          grid.add(label);
+          placedOnStreet.push(label);
+          placed.push(label);
+        }
+      }
+    }
+    return placed;
   }
-  function segDist(ax, ay, bx, by, cx, cy, dx, dy) {
-    function side(px, py, qx, qy, rx, ry) { return (qx - px) * (ry - py) - (qy - py) * (rx - px); }
-    if (side(cx, cy, dx, dy, ax, ay) * side(cx, cy, dx, dy, bx, by) < 0 &&
-        side(ax, ay, bx, by, cx, cy) * side(ax, ay, bx, by, dx, dy) < 0) return 0;
-    return Math.min(ptSeg(ax, ay, cx, cy, dx, dy), ptSeg(bx, by, cx, cy, dx, dy),
-                    ptSeg(cx, cy, ax, ay, bx, by), ptSeg(dx, dy, ax, ay, bx, by));
+
+  // For each stretch of the segment, the places to try a label, best first: the middle of the
+  // stretch, then a nudge either side, two nudges, and so on out to a quarter of the stretch.
+  function streetLabelCandidates(street, segment) {
+    const length = segmentLength(segment);
+    if (!length) return [];
+    const direction = { x: (segment.x2 - segment.x1) / length, y: (segment.y2 - segment.y1) / length };
+    const stretchCount = Math.max(1, Math.round(length / STREET_LABEL_STRETCH));
+    const stretchLength = length / stretchCount;
+    const offsets = [0];
+    for (let offset = STREET_LABEL_NUDGE; offset <= stretchLength / 4; offset += STREET_LABEL_NUDGE) offsets.push(offset, -offset);
+    const halfLength = street.labelHalfLength;
+
+    return Array.from({ length: stretchCount }, (_, stretch) => offsets.map((offset) => {
+      const distance = (stretch + 0.5) * stretchLength + offset;
+      const centerX = segment.x1 + direction.x * distance, centerY = segment.y1 + direction.y * distance;
+      return {
+        x1: centerX - direction.x * halfLength, y1: centerY - direction.y * halfLength,
+        x2: centerX + direction.x * halfLength, y2: centerY + direction.y * halfLength,
+        radius: STREET_LABEL_HALF_HEIGHT, kind: "label",
+        text: street.name, centerX, centerY, direction,
+        withinSegment: distance >= halfLength && distance <= length - halfLength,
+      };
+    }));
+  }
+
+  // A label can run on from one segment of its street to the next, so this checks that its ends
+  // and quarter points are all on the street.
+  function liesAlong(label, segments) {
+    for (let quarter = 0; quarter <= 4; quarter++) {
+      const x = label.x1 + (label.x2 - label.x1) * quarter / 4, y = label.y1 + (label.y2 - label.y1) * quarter / 4;
+      if (!segments.some((segment) => distanceToSegment(x, y, segment) < ON_STREET_TOLERANCE)) return false;
+    }
+    return true;
+  }
+
+  // Placed in map units and turned to read left to right; site.css scales the text to screen pixels.
+  function streetLabelElement(label, pixelsPerUnit) {
+    let angle = Math.atan2(label.direction.y, label.direction.x) * 180 / Math.PI;
+    if (angle > 90) angle -= 180;
+    else if (angle <= -90) angle += 180;
+    const x = (label.centerX / pixelsPerUnit).toFixed(1), y = (label.centerY / pixelsPerUnit).toFixed(1);
+    const group = document.createElementNS(SVG_NS, "g");
+    group.setAttribute("transform", `translate(${x} ${y}) rotate(${angle.toFixed(1)})`);
+    const text = group.appendChild(textElement(label.text));
+    text.setAttribute("dy", ".35em");
+    return group;
+  }
+
+  function textElement(text) {
+    const element = document.createElementNS(SVG_NS, "text");
+    element.textContent = text;
+    return element;
+  }
+
+  function isInside(shape, drawing) {
+    return Math.min(shape.x1, shape.x2) - shape.radius >= 0 && Math.max(shape.x1, shape.x2) + shape.radius <= drawing.width
+      && Math.min(shape.y1, shape.y2) - shape.radius >= 0 && Math.max(shape.y1, shape.y2) + shape.radius <= drawing.height;
+  }
+
+  // A shape is a segment with a radius around it: a marker is a segment of no length, a label
+  // the segment through its middle. Each shape is filed under the grid cells it reaches, so a
+  // check only looks at shapes nearby.
+  class CollisionGrid {
+    constructor(cellSize) {
+      this.cellSize = cellSize;
+      this.cells = new Map();
+      this.largestRadius = 0;
+    }
+
+    add(shape) {
+      this.largestRadius = Math.max(this.largestRadius, shape.radius);
+      // In cell-sized pieces, so a long street isn't filed under every cell of its bounding box.
+      const pieces = Math.max(1, Math.ceil(segmentLength(shape) / this.cellSize));
+      for (let piece = 0; piece < pieces; piece++) {
+        for (const key of this.cellKeys(partOfSegment(shape, piece / pieces, (piece + 1) / pieces), shape.radius)) {
+          const shapes = this.cells.get(key);
+          if (shapes) shapes.push(shape);
+          else this.cells.set(key, [shape]);
+        }
+      }
+    }
+
+    collides(shape, mustAvoid) {
+      const checked = new Set();
+      for (const key of this.cellKeys(shape, shape.radius + this.largestRadius)) {
+        for (const other of this.cells.get(key) || []) {
+          if (checked.has(other)) continue;
+          checked.add(other);
+          if (mustAvoid(other) && distanceBetweenSegments(shape, other) < shape.radius + other.radius) return true;
+        }
+      }
+      return false;
+    }
+
+    cellKeys(segment, margin) {
+      const firstCell = (value) => Math.floor((value - margin) / this.cellSize);
+      const lastCell = (value) => Math.floor((value + margin) / this.cellSize);
+      const keys = [];
+      for (let column = firstCell(Math.min(segment.x1, segment.x2)); column <= lastCell(Math.max(segment.x1, segment.x2)); column++) {
+        for (let row = firstCell(Math.min(segment.y1, segment.y2)); row <= lastCell(Math.max(segment.y1, segment.y2)); row++) {
+          keys.push(column * 65536 + row);
+        }
+      }
+      return keys;
+    }
+  }
+
+  function clamp(value, min, max) {
+    return Math.max(min, Math.min(max, value));
+  }
+
+  function lineSegment(line) {
+    return { x1: line.x1.baseVal.value, y1: line.y1.baseVal.value, x2: line.x2.baseVal.value, y2: line.y2.baseVal.value };
+  }
+
+  function scaleSegment(segment, factor) {
+    return { x1: segment.x1 * factor, y1: segment.y1 * factor, x2: segment.x2 * factor, y2: segment.y2 * factor };
+  }
+
+  function partOfSegment(segment, fromFraction, toFraction) {
+    const deltaX = segment.x2 - segment.x1, deltaY = segment.y2 - segment.y1;
+    return {
+      x1: segment.x1 + deltaX * fromFraction, y1: segment.y1 + deltaY * fromFraction,
+      x2: segment.x1 + deltaX * toFraction, y2: segment.y1 + deltaY * toFraction,
+    };
+  }
+
+  function segmentLength(segment) {
+    return Math.hypot(segment.x2 - segment.x1, segment.y2 - segment.y1);
+  }
+
+  function distanceToSegment(x, y, segment) {
+    const deltaX = segment.x2 - segment.x1, deltaY = segment.y2 - segment.y1;
+    const lengthSquared = deltaX * deltaX + deltaY * deltaY;
+    const fraction = lengthSquared ? clamp(((x - segment.x1) * deltaX + (y - segment.y1) * deltaY) / lengthSquared, 0, 1) : 0;
+    return Math.hypot(x - segment.x1 - fraction * deltaX, y - segment.y1 - fraction * deltaY);
+  }
+
+  function distanceBetweenSegments(a, b) {
+    if (segmentsCross(a, b)) return 0;
+    return Math.min(distanceToSegment(a.x1, a.y1, b), distanceToSegment(a.x2, a.y2, b),
+                    distanceToSegment(b.x1, b.y1, a), distanceToSegment(b.x2, b.y2, a));
+  }
+
+  function segmentsCross(a, b) {
+    return sideOf(b, a.x1, a.y1) * sideOf(b, a.x2, a.y2) < 0 && sideOf(a, b.x1, b.y1) * sideOf(a, b.x2, b.y2) < 0;
+  }
+
+  // Positive on one side of the segment's line, negative on the other.
+  function sideOf(segment, x, y) {
+    return (segment.x2 - segment.x1) * (y - segment.y1) - (segment.y2 - segment.y1) * (x - segment.x1);
   }
 
   document.querySelectorAll(".map-full .mapwrap").forEach(setUpMap);
