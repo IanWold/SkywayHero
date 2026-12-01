@@ -38,6 +38,7 @@ The backlog is the repository's GitHub issues. Each feature issue has a "Keep it
 
 ```
 .
+├── .github/workflows/checks.yml  CI for pull requests (see Testing)
 ├── docker-compose.yml            db, postgrest, caddy (Mercure), mailpit
 ├── docker-compose.replicas.yml   optional: two read replicas + their PostgRESTs
 ├── db/Dockerfile                 postgres:17 + pg_net + pg_cron + sql/ (built from the repo root)
@@ -90,7 +91,10 @@ Helpers worth knowing when writing pages: `internal.h()` escapes everything user
 - **Restructuring SQL** without meaning to change behaviour: save `docker compose exec -T db pg_dump -U postgres -s --no-owner postgres` before, run `scripts/reset --yes`, dump again and diff. The dumps should match.
 - **Routing or database startup changes:** also start the read replicas (below) and run the smoke checks against them.
 
-There is no CI yet (#12).
+**CI** (`.github/workflows/checks.yml`) runs on every pull request, in two parallel jobs:
+
+- The stack on a fresh database (all the code run a second time, as every deploy does, with no file missing from `sql/code.sql`), then the smoke checks and browser tests
+- An upgrade from the base branch's database to the branch's SQL, then the smoke checks, and a check that no migration that has run was edited, renamed or deleted.
 
 ## Design decisions
 

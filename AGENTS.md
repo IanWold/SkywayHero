@@ -26,7 +26,7 @@ Read these first:
 5. The read replicas (`docker-compose.replicas.yml`) for routing or database startup changes.
 6. For refactors that shouldn't change behaviour, diff `pg_dump --schema-only` before and after.
 
-Details for each are in CONTRIBUTING.md under Testing.
+Details for each are in CONTRIBUTING.md under Testing. Pull requests run 1 to 4 in CI (`.github/workflows/checks.yml`), plus an upgrade from the base branch's database and a check that no migration that has run was edited; run them locally first anyway.
 
 ## Environment notes
 
