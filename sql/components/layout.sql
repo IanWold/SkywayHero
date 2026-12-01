@@ -126,6 +126,15 @@ begin
     internal.h(what)));
 end $$;
 
+create or replace function internal.admins_only(what text) returns text
+language plpgsql as $$
+begin
+  perform internal.set_status(403);
+  return internal.page('Admins only', format(
+    '<div class="row"><section class="card col-6 offset-3 align-center"><h1>Admins only</h1><p>Only admins can %s.</p></section></div>',
+    internal.h(what)));
+end $$;
+
 create or replace function internal.login_prompt(what text, next text) returns text
 language sql immutable as $$
   select format(

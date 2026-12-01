@@ -28,6 +28,7 @@ set client_min_messages = warning;
 \ir lib/lunch.sql
 \ir lib/mail.sql
 \ir lib/audit.sql
+\ir lib/telemetry.sql
 
 -- HTML pieces shared by endpoints (schema internal)
 \ir components/layout.sql
@@ -76,6 +77,7 @@ set client_min_messages = warning;
 \ir api/review/reviews.sql
 \ir api/review/save.sql
 \ir api/route/route.sql
+\ir api/stats/stats.sql
 \ir api/support/support.sql
 
 -- Permissions and scheduled jobs

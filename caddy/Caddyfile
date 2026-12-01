@@ -53,6 +53,21 @@
 
 	import mercure_hub
 
+	# One JSON line per request on stdout (Railway's log view): method, path, status, size and
+	# duration, without the visitor's IP address or headers. Static files aren't logged.
+	log {
+		output stdout
+		format filter {
+			request>remote_ip delete
+			request>remote_port delete
+			request>client_ip delete
+			request>headers delete
+			request>tls delete
+			resp_headers delete
+		}
+	}
+	log_skip /static/*
+
 	handle_path /static/* {
 		header Cache-Control "public, max-age=300"
 		root * /srv/static
@@ -71,6 +86,7 @@
 	rewrite /help /rpc/help
 	rewrite /support /rpc/support
 	rewrite /admin/places/new /rpc/business_edit
+	rewrite /admin/stats /rpc/stats
 
 	@place path_regexp place ^/places/([a-z0-9-]+)$
 	rewrite @place /rpc/place?slug={re.place.1}

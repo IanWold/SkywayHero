@@ -30,4 +30,4 @@ COPY scripts/migrate.sh /usr/local/bin/migrate
 COPY scripts/db-start.sh /usr/local/bin/db-start
 
 ENTRYPOINT ["db-start"]
-CMD ["postgres", "-c", "shared_preload_libraries=pg_net,pg_cron", "-c", "cron.database_name=postgres"]
+CMD ["postgres", "-c", "shared_preload_libraries=pg_net,pg_cron,pg_stat_statements", "-c", "cron.database_name=postgres"]

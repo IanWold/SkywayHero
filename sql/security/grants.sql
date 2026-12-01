@@ -47,7 +47,7 @@ begin
          'account_save', 'review_save', 'review_delete', 'lunch_body',
          'lunch_create', 'lunch_join', 'lunch_leave', 'lunch_set_start', 'lunch_vote',
          'lunch_edit', 'lunch_decide', 'lunch_reopen', 'lunch_cancel', 'lunch_update', 'lunch_invite',
-         'business_edit', 'business_save', 'business_close'])
+         'business_edit', 'business_save', 'business_close', 'stats'])
   loop
     execute format('revoke execute on function %s from web_anon', f);
   end loop;
@@ -64,7 +64,7 @@ begin
      where n.nspname = 'internal'
        and p.proname = any (array[
          'jwt_sign', 'start_session', 'random_code', 'mercure_url', 'mercure_token', 'publish', 'emit', 'apply_lunch_event',
-         'rebuild_lunch_projections', 'queue_mail', 'mail_request', 'send_pending'])
+         'rebuild_lunch_projections', 'queue_mail', 'mail_request', 'send_pending', 'save_endpoint_stats'])
   loop
     execute format('revoke execute on function %s from web_anon, web_user', f);
   end loop;

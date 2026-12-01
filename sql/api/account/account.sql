@@ -13,5 +13,5 @@ begin
 <p class="mt-4"><a href="/lunch">Your lunch plans</a>%s</p>
 </div></div>$html$,
     internal.account_form(),
-    case when internal.is_admin() then ' · <a href="/admin/places/new">Add a place</a>' else '' end));
+    case when internal.is_admin() then ' · <a href="/admin/places/new">Add a place</a> · <a href="/admin/stats">Stats</a>' else '' end));
 end $$;

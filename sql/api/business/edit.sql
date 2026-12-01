@@ -6,9 +6,7 @@ declare
   b data.businesses;
 begin
   if not internal.is_admin() then
-    perform internal.set_status(403);
-    return internal.page('Admins only',
-      '<div class="row"><section class="card col-6 offset-3 align-center"><h1>Admins only</h1><p>Only admins can add or edit places.</p></section></div>');
+    return internal.admins_only('add or edit places');
   end if;
   if business_edit.slug <> '' then
     select * into b from data.businesses x where x.slug = business_edit.slug;

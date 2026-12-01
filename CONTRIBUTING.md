@@ -30,7 +30,8 @@ The backlog is the repository's GitHub issues. Each feature issue has a "Keep it
 | Double-submit safety | Idempotency key in the form | `sql/api/lunch/create.sql` |
 | Concurrent edits | `version` column, conflict message | `sql/api/lunch/update.sql`, `sql/api/business/save.sql` |
 | Change history | Generic audit trigger | `sql/lib/audit.sql` |
-| Admin | Add, edit and close places (`/admin/places/new`) | `sql/api/business/` |
+| Telemetry | Usage counts from the tables that already record activity; calls and timing per endpoint from `pg_stat_statements`, saved hourly by pg_cron; Caddy's access log as JSON, without IPs or headers; statements over 500 ms logged, without their parameters | `sql/lib/telemetry.sql`, `sql/api/stats/`, `caddy/Caddyfile` |
+| Admin | Add, edit and close places (`/admin/places/new`); usage and endpoint stats (`/admin/stats`) | `sql/api/business/`, `sql/api/stats/` |
 | Read replicas | Commands → primary, queries → replicas, routed by Caddy | `docker-compose.replicas.yml`, `caddy/routing/` |
 
 ## Layout
@@ -141,12 +142,14 @@ Things that cost time while building this, with PostgreSQL 17, PostgREST 16.6, M
 - `handle` blocks run before `route` blocks, so the Mercure hub is in a `handle`; in a `route`, the catch-all 404 would hide it.
 - The cookie → `Authorization` copy only applies to `/rpc/*`. On the hub's path, Mercure would try to validate the session token as a subscriber token and refuse the connection.
 - Don't compress the SSE path (`@compress not path /.well-known/mercure*`).
+- `caddy validate` inside the running container fails on the Mercure hub, whose database the running Caddy holds open. Check a Caddyfile change with `caddy adapt` instead, then `caddy reload`.
 
 **Docker and Compose**
 - In a folded YAML block (`>`), a more-indented line keeps its newline, so a continuation line runs as its own command. The replica commands use a literal block (`|`) with `\` continuations.
 - `pg_basebackup -C` fails when an interrupted first try already created the replication slot; the replica command retries without `-C`.
 - The postgres image stops containers with SIGINT (fast shutdown). `scripts/db-start.sh` turns SIGTERM into SIGINT too: a SIGTERM (smart shutdown) waits for PostgREST's pooled connections to close and ends up killed.
 - The db image's entrypoint is `db-start`. Any command other than `postgres`, such as a replica's clone-then-start script, goes straight to the official entrypoint without migrating.
+- `pg_stat_statements` only collects when it's in `shared_preload_libraries`, which Postgres reads at start. After changing the flags in `db/Dockerfile` (`docker-compose.replicas.yml` repeats them), rebuild and restart the database: `docker compose up -d --build db`.
 
 ## Read replicas (CQRS)
 
@@ -154,7 +157,7 @@ Things that cost time while building this, with PostgreSQL 17, PostgREST 16.6, M
 docker compose -f docker-compose.yml -f docker-compose.replicas.yml up -d
 ```
 
-This adds two streaming replicas, each with its own PostgREST, and switches Caddy to `routing/replicas.caddy`. `GET` goes to a replica; `POST`, the next 5 seconds of the writer's requests (`wrote=1` cookie), and SSE refetches (`X-Fresh: 1`) go to the primary. `api.lunch_decide` waits for both replicas (`remote_apply`), and those commits hang while a replica is down. Replica PostgRESTs can't hear `notify pgrst`; `scripts/apply` restarts them. To go back to one database, run `scripts/reset --yes`, or drop the slots (`select pg_drop_replication_slot('replica_1')`, and the same for `replica_2`) so the primary doesn't keep WAL for replicas that are gone.
+This adds two streaming replicas, each with its own PostgREST, and switches Caddy to `routing/replicas.caddy`. `GET` goes to a replica; `POST`, the next 5 seconds of the writer's requests (`wrote=1` cookie), and SSE refetches (`X-Fresh: 1`) go to the primary. `api.lunch_decide` waits for both replicas (`remote_apply`), and those commits hang while a replica is down. Replica PostgRESTs can't hear `notify pgrst`; `scripts/apply` restarts them. To go back to one database, run `scripts/reset --yes`, or drop the slots (`select pg_drop_replication_slot('replica_1')`, and the same for `replica_2`) so the primary doesn't keep WAL for replicas that are gone. The endpoint stats on `/admin/stats` count only the requests the primary serves: replicas start without `pg_stat_statements` loaded, so they don't count theirs.
 
 ## Deploy on Railway
 
@@ -210,6 +213,7 @@ After launch:
 - **Private networking:** Postgres, PostgREST (`*6`) and Caddy all listen on IPv6 as well as IPv4. That covers Railway environments created before October 2025, which are IPv6-only.
 - **Email:** without a working Resend key, the outbox retries each message 5 times and gives up. The rest of the app is unaffected.
 - **Errors:** PostgREST's JSON error messages reach the browser as toasts. That's useful in development; on a public site, catch errors in functions and return friendly HTML instead.
+- **Telemetry:** usage and endpoint stats are at `/admin/stats` for admins (see "Make someone an admin" under Everyday work). Each service's logs hold Caddy's access log, one JSON line per request without IPs or headers, and the database's errors and statements slower than 500 ms. For downtime, point an uptime monitor at the site's home page, which goes through Caddy, PostgREST and Postgres.
 - **Elsewhere** (a VPS with Docker): set `SITE_ADDRESS` and `APP_ORIGIN` in `.env` to your domain and run the compose file. Caddy gets certificates itself.
 
 What a push looks like: Railway rebuilds only the services whose watch paths changed. `postgrest` never redeploys on a push, since it runs a public image. If a build fails, nothing changes.

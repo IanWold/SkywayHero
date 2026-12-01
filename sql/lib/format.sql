@@ -12,6 +12,12 @@ language sql immutable as $$
               else round(seconds / 60.0)::int || ' min' end
 $$;
 
+-- A count with thousands separators: 12,345.
+create or replace function internal.fmt_count(n bigint) returns text
+language sql immutable as $$
+  select to_char(n, 'FM999,999,999,990')
+$$;
+
 -- Five stars, the rating's worth lit.
 create or replace function internal.star_row(r numeric, title text) returns text
 language sql immutable as $$

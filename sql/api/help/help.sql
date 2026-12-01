@@ -31,6 +31,7 @@ language sql stable as $$
 <section>
   <h2>About SkywayHero</h2>
   <p>SkywayHero is a guide to the Minneapolis skyway, the enclosed walkways that link downtown buildings above the street: the buildings, the places in them and the walks between them. It's made for planning lunch with coworkers without going outside, and for finding your way when you're new downtown.</p>
+  <p>To see what's working, SkywayHero counts how often its pages are used and how many lunches get planned. There are no ads, trackers or third-party analytics.</p>
   <p class="text-light"><small>Made and maintained by <a href="https://ian.wold.guru/">Ian Wold</a>; the code is <a href="https://github.com/IanWold/SkywayHero">on GitHub</a>. Map and business data in this build are samples, not surveyed. Built with PostgreSQL, PostgREST and htmx, styled with <a href="https://oat.ink">Oat</a> (MIT licence, by Kailash Nadh), and the map moves with <a href="https://github.com/timmywil/panzoom">Panzoom</a> (MIT licence, by Timmy Willison).</small></p>
   <p class="mt-4"><a class="button outline" href="/support">Support SkywayHero</a></p>
 </section>
