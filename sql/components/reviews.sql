@@ -4,8 +4,8 @@ create or replace function internal.rating_input(selected int) returns text
 language sql immutable as $$
   -- Highest first in the DOM; CSS shows them in reverse so a checked star lights the ones before it.
   select '<fieldset><legend>Your rating</legend><div class="stars-input">' ||
-         string_agg(format('<input type="radio" id="rate-%1$s" name="rating" value="%1$s" required%2$s>'
-                           '<label for="rate-%1$s" title="%1$s star%3$s">★</label>',
+         string_agg(format('<input type="radio" id="rate-%1$s" name="rating" value="%1$s" aria-label="%1$s star%3$s" required%2$s>'
+                           '<label for="rate-%1$s">★</label>',
                            n, case when n = selected then ' checked' else '' end,
                            case when n > 1 then 's' else '' end), '' order by n desc) ||
          '</div></fieldset>'
@@ -43,7 +43,7 @@ begin
                    internal.urlencode('/places/' || place_slug));
   else
     form := format($html$
-<form hx-post="/rpc/review_save" hx-target="#reviews" class="card mb-4">
+<form hx-post="/rpc/review_save" hx-target="#reviews" class="card mb-4" autocomplete="off">
   <input type="hidden" name="business_id" value="%s">
   %s
   <label data-field>Your review <small class="text-light">(optional)</small>

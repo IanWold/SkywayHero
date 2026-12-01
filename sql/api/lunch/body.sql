@@ -177,7 +177,7 @@ begin
     case when missing is not null then
       format('<p class="text-light"><small>%s %s set a starting building yet, so suggestions don''t count them.</small></p>',
              missing, case when missing like '%,%' then 'haven''t' else 'hasn''t' end) else '' end,
-    format($f$<form class="mt-4" hx-post="/rpc/lunch_invite" hx-target="#plan">
+    format($f$<form class="mt-4" hx-post="/rpc/lunch_invite" hx-target="#plan" autocomplete="off">
         <input type="hidden" name="code" value="%s">
         <fieldset class="group">
           <input type="email" name="email" placeholder="coworker@example.com" required aria-label="Email to invite">

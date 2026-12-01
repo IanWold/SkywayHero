@@ -13,7 +13,7 @@ $$;
 create or replace function internal.walk_badge(walk_s int) returns text
 language sql immutable as $$
   select case when walk_s is not null
-              then format('<span class="badge" data-variant="secondary" title="Walk from your building">%s walk</span>',
+              then format('<span class="badge" data-variant="secondary">%s walk</span>',
                           internal.fmt_walk(walk_s)) else '' end
 $$;
 

@@ -83,7 +83,7 @@ language sql stable as $$
 </header>$html$,
     internal.status_badge(p.status),
     case
-      when editing then format($f$<form class="plan-edit" hx-post="/rpc/lunch_update" hx-target="#plan">
+      when editing then format($f$<form class="plan-edit" hx-post="/rpc/lunch_update" hx-target="#plan" autocomplete="off">
     <input type="hidden" name="code" value="%1$s">
     <input type="hidden" name="version" value="%2$s">
     <input name="title" value="%3$s" required maxlength="80" aria-label="Title" class="mb-4">
@@ -104,7 +104,7 @@ language sql stable as $$
       when p.status = 'cancelled' then format('<h1 class="mt-2">%s</h1>
   %s', internal.h(p.title), internal.plan_meta(p))
       else format('<div class="hstack gap-2 mt-2 mb-6"><h1>%s</h1><button class="ghost icon" hx-get="/rpc/lunch_edit?code=%s" '
-                  'hx-target="closest header" hx-swap="outerHTML" aria-label="Edit details" data-tooltip="Edit details">%s</button></div>
+                  'hx-target="closest header" hx-swap="outerHTML" aria-label="Edit details">%s</button></div>
   %s', internal.h(p.title), p.code, internal.icon('edit'), internal.plan_meta(p))
     end,
     case when editing then ' mt-6' else '' end,

@@ -72,14 +72,14 @@ language sql immutable as $$
                 internal.h(upper(left(name, 1))))
 $$;
 
--- Several people as overlapping avatars, each with their name as a tooltip. The
+-- Several people as overlapping avatars, each showing their initial. The
 -- label (plain text, escaped here) is what screen readers hear.
 create or replace function internal.avatars(names text[], label text) returns text
 language sql immutable as $$
   select format('<figure data-variant="avatar" role="group" class="small" aria-label="%s">%s</figure>',
                 internal.h(label),
-                string_agg(format('<figure data-variant="avatar" title="%s" aria-hidden="true"><abbr>%s</abbr></figure>',
-                                  internal.h(n), internal.h(upper(left(n, 1)))), '' order by i))
+                string_agg(format('<figure data-variant="avatar" aria-hidden="true"><abbr>%s</abbr></figure>',
+                                  internal.h(upper(left(n, 1)))), '' order by i))
     from unnest(names) with ordinality u(n, i)
 $$;
 

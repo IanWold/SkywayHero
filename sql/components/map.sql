@@ -78,25 +78,24 @@ language sql stable as $$
       from generate_subscripts(route, 1) i
      where i < array_upper(route, 1)
   ), lines as (
-    select coalesce(string_agg(format('<line x1="%s" y1="%s" x2="%s" y2="%s" class="%s"><title>%s</title></line>',
+    select coalesce(string_agg(format('<line x1="%s" y1="%s" x2="%s" y2="%s" class="%s"/>',
              pa.x, pa.y, pb.x, pb.y,
              concat_ws(' ', 'sky',
                case when exists (select 1 from hops
                                   where (hops.f = l.a_id and hops.t = l.b_id)
-                                     or (hops.f = l.b_id and hops.t = l.a_id)) then 'on' end),
-             internal.h(coalesce(l.crossing, 'Skyway'))), ''), '') as svg
+                                     or (hops.f = l.b_id and hops.t = l.a_id)) then 'on' end)), ''), '') as svg
       from data.skyway_links l
       join pt pa on pa.id = l.a_id
       join pt pb on pb.id = l.b_id
   ), nodes as (
     select coalesce(string_agg(format(
-             '<a href="/buildings/%s"><g class="%s" transform="translate(%s %s)"><g class="mk">%s<text y="20">%s</text></g><title>%s%s</title></g></a>',
-             slug,
+             '<a href="/buildings/%s" aria-label="%s%s"><g class="%s" transform="translate(%s %s)"><g class="mk">%s<text y="20">%s</text></g></g></a>',
+             slug, internal.h(name), case when is_home then ' (your building)' else '' end,
              concat_ws(' ', 'bldg', case when is_home then 'home' end, case when on_route then 'on' end,
                        case when is_focus then 'focus' end),
              x, y,
              case when is_home then internal.star(0, 0) else '<circle r="7"/>' end,
-             internal.h(label), internal.h(name), case when is_home then ' (your building)' else '' end),
+             internal.h(label)),
              '' order by rank, places, links, id desc), '') as svg
       from pt
   )

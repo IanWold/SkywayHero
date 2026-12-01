@@ -6,15 +6,14 @@ create or replace function internal.whobox() returns text
 language sql stable as $$
   select coalesce(
     (select format(
-       '<ot-dropdown><button class="ghost icon" popovertarget="account-menu" aria-label="Account menu" title="%s" '
-       'data-tooltip-placement="bottom">%s</button><menu popover id="account-menu">'
+       '<ot-dropdown><button class="ghost icon" popovertarget="account-menu" aria-label="Account menu">%s</button><menu popover id="account-menu">'
        '<a role="menuitem" class="unstyled" href="/lunch">My lunches</a>'
        '<a role="menuitem" class="unstyled" href="/reviews">My reviews</a><hr>'
        '<a role="menuitem" class="unstyled" href="/account">My account</a><hr>'
        '<a role="menuitem" class="unstyled" href="/help">Help + About</a>'
        '<a role="menuitem" class="unstyled" href="/support">Support SkywayHero</a><hr>'
        '<button role="menuitem" class="ghost" hx-post="/rpc/logout">Sign out</button></menu></ot-dropdown>',
-       internal.h(u.display_name), internal.avatar(u.display_name))
+       internal.avatar(u.display_name))
        from data.users u where u.id = internal.uid()),
     '<a class="button ghost small" href="/help">Help</a><a class="button ghost small" href="/login">Sign in</a>'
     '<a class="button small" href="/signup">Join</a>')
@@ -26,10 +25,10 @@ $$;
 create or replace function internal.search_box(q text) returns text
 language sql stable as $$
   select format(
-    '<form role="search" action="/places" method="get"><fieldset class="group">'
+    '<form role="search" action="/places" method="get" autocomplete="off"><fieldset class="group">'
     '<input type="search" id="search" name="q"%s placeholder="Pho, salad, pharmacy, a building..." aria-label="Search places">'
-    '<button type="submit" class="outline icon" aria-label="Search" data-tooltip="Search" data-tooltip-placement="bottom">%s</button>'
-    '<a class="button outline icon" href="/route" aria-label="Find a route" data-tooltip="Find a route" data-tooltip-placement="bottom">%s</a>'
+    '<button type="submit" class="outline icon" aria-label="Search">%s</button>'
+    '<a class="button outline icon" href="/route" aria-label="Find a route">%s</a>'
     '</fieldset><div class="discover" tabindex="-1"><p><small class="text-light">Discover</small></p><nav aria-label="Discover">%s</nav></div></form>',
     coalesce(' value="' || internal.h(nullif(q, '')) || '"', ''),
     internal.icon('search'), internal.icon('route'),
@@ -105,8 +104,8 @@ language sql stable as $$
     body,
     case when map is not null then format(
       '<footer class="map-foot">%s<menu class="buttons map-zoom" aria-label="Map zoom" hidden>'
-      '<li><button class="outline icon" data-map-zoom="in" aria-label="Zoom in" data-tooltip="Zoom in" data-tooltip-placement="top">%s</button></li>'
-      '<li><button class="outline icon" data-map-zoom="out" aria-label="Zoom out" data-tooltip="Zoom out" data-tooltip-placement="top">%s</button></li>'
+      '<li><button class="outline icon" data-map-zoom="in" aria-label="Zoom in">%s</button></li>'
+      '<li><button class="outline icon" data-map-zoom="out" aria-label="Zoom out">%s</button></li>'
       '</menu></footer>', internal.lunch_status(), internal.icon('zoom-in'), internal.icon('zoom-out'))
     else '<footer class="container align-center text-light mt-8 mb-8"><small>Minneapolis skyway guide. '
          'Map and business data in this build are samples, not surveyed.</small></footer>' end)
@@ -115,8 +114,7 @@ $$;
 -- The close button at the top right of a panel over the map, back to the map.
 create or replace function internal.panel_close(label text default 'Back to the map') returns text
 language sql immutable as $$
-  select format('<a class="button ghost icon panel-close" href="/" aria-label="%1$s" data-tooltip="%1$s" '
-                'data-tooltip-placement="left">%2$s</a>', internal.h(label), internal.icon('close'))
+  select format('<a class="button ghost icon panel-close" href="/" aria-label="%1$s">%2$s</a>', internal.h(label), internal.icon('close'))
 $$;
 
 create or replace function internal.not_found(what text) returns text

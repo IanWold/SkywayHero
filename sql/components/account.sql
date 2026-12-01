@@ -3,7 +3,7 @@
 create or replace function internal.account_form() returns text
 language sql stable as $$
   select format($html$
-<form hx-post="/rpc/account_save" hx-target="this" hx-swap="outerHTML" class="card">
+<form hx-post="/rpc/account_save" hx-target="this" hx-swap="outerHTML" class="card" autocomplete="off">
   <label data-field>Your name <input name="display_name" value="%s" required maxlength="60"></label>
   <label data-field>Email <input value="%s" disabled></label>
   <label data-field>Your building <select name="home">%s</select>

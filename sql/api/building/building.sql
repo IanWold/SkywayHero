@@ -22,7 +22,7 @@ begin
            o.slug, internal.h(o.name), internal.h(coalesce(l.crossing, 'Skyway')),
            internal.fmt_walk(w.walk_seconds),
            case when not w.step_free then '<span class="badge" data-variant="warning">Stairs</span>' else '' end,
-           case when not l.verified then '<span class="badge outline" title="Sketched from a map, not walked yet">Unverified</span>' else '' end),
+           case when not l.verified then '<span class="badge outline">Unverified</span>' else '' end),
          '' order by o.name)
     into links
     from data.walk_edges w

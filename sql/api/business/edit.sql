@@ -19,7 +19,7 @@ begin
 
   return internal.page(coalesce('Edit ' || b.name, 'Add a place'), format($html$
 <header class="mb-6"><h1>%s</h1>%s</header>
-<div class="row"><form class="card col-8" hx-post="/rpc/business_save" hx-target="#edit-msg">
+<div class="row"><form class="card col-8" hx-post="/rpc/business_save" hx-target="#edit-msg" autocomplete="off">
   <input type="hidden" name="id" value="%s">
   <input type="hidden" name="version" value="%s">
   <div class="row">

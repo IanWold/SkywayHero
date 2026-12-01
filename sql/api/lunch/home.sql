@@ -25,7 +25,7 @@ begin
   <p class="text-light">Start a plan, send the link to coworkers, and SkywayHero suggests places that are a fair walk for everyone. Vote, pick, go.</p>
 </header>
 <div class="row">
-  <form class="card col-6" hx-post="/rpc/lunch_create">
+  <form class="card col-6" hx-post="/rpc/lunch_create" autocomplete="off">
     <h2>Start a lunch</h2>
     <input type="hidden" name="request_key" value="%s">
     <label data-field>What's the occasion? <input name="title" value="Lunch" required maxlength="80"></label>

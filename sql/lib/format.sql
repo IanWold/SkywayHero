@@ -15,7 +15,7 @@ $$;
 -- Five stars, the rating's worth lit.
 create or replace function internal.star_row(r numeric, title text) returns text
 language sql immutable as $$
-  select format('<span class="stars" title="%s">%s<span class="off">%s</span></span>',
+  select format('<span class="stars" role="img" aria-label="%s">%s<span class="off">%s</span></span>',
                 internal.h(title), repeat('★', round(r)::int), repeat('★', 5 - round(r)::int))
 $$;
 
