@@ -256,21 +256,38 @@
   const STREET_CLEARANCE = 2.5;
   const SKYWAY_CLEARANCE = 1;
 
+  // Labels are measured in the page's font. Measuring them starts loading it if it isn't in yet
+  // (the first visit), and then they're measured and laid out again once it is.
   function createLabelLayout(svg) {
     const viewBox = svg.viewBox.baseVal;
-    const buildings = measureBuildings(svg);
     const skyways = Array.from(svg.querySelectorAll("line.sky"), lineSegment);
     const streetLabels = svg.querySelector(".streets")?.appendChild(document.createElementNS(SVG_NS, "g"));
-    const streets = streetLabels ? measureStreets(svg, streetLabels) : [];
+    let buildings = [], streets = [], lastPixelsPerUnit = 0;
 
-    return function layoutLabels(pixelsPerUnit) {
+    function measure() {
+      for (const label of svg.querySelectorAll(".mk > text.off")) label.classList.remove("off");  // hidden, it measures as nothing
+      buildings = measureBuildings(svg);
+      streets = streetLabels ? measureStreets(svg, streetLabels) : [];
+    }
+
+    function layoutLabels(pixelsPerUnit) {
+      lastPixelsPerUnit = pixelsPerUnit;
       const drawing = { width: viewBox.width * pixelsPerUnit, height: viewBox.height * pixelsPerUnit };
       const grid = new CollisionGrid(64);
       placeBuildingLabels(buildings, grid, pixelsPerUnit, drawing);
       if (!streetLabels) return;
       const placed = placeStreetLabels(streets, skyways, grid, pixelsPerUnit, drawing);
       streetLabels.replaceChildren(...placed.map((label) => streetLabelElement(label, pixelsPerUnit)));
-    };
+    }
+
+    measure();
+    if (document.fonts?.status === "loading") {
+      document.fonts.ready.then(() => {
+        measure();
+        if (lastPixelsPerUnit) layoutLabels(lastPixelsPerUnit);
+      });
+    }
+    return layoutLabels;
   }
 
   // Positions are in map units; markers and labels are drawn in screen pixels around them. The SQL

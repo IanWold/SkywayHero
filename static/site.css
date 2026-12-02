@@ -1,6 +1,78 @@
-/* SkywayHero: only what Oat (oat.min.css, loaded first) doesn't cover.
-   Uses Oat's variables, so light and dark follow it. Rules here aren't in a
+/* SkywayHero: only what Oat (oat.min.css, loaded first) doesn't cover, and the Lunch Club
+   theme. Uses Oat's variables, so light and dark follow it. Rules here aren't in a
    cascade layer, so they win over Oat's. */
+
+/* Lunch Club: a neo-brutalist risograph zine. Thick ink outlines, hard offset shadows,
+   fluorescent pink and a yellow highlighter on cream paper, and a map printed in two inks
+   that don't quite line up. In the dark it's the same inks on black paper, and the hard
+   shadows turn pink. */
+
+/* Fonts, in static/fonts/ (SIL Open Font License; see the OFL files there): Space Grotesk for
+   everything, and Archivo Black for the name and headings. Each is split by alphabet, as Google
+   Fonts serves them, and the browser downloads only the parts a page uses. */
+@font-face { font-family: "Space Grotesk"; font-weight: 300 700; font-display: swap; src: url("fonts/space-grotesk-vietnamese.woff2") format("woff2"); unicode-range: U+0102-0103, U+0110-0111, U+0128-0129, U+0168-0169, U+01A0-01A1, U+01AF-01B0, U+0300-0301, U+0303-0304, U+0308-0309, U+0323, U+0329, U+1EA0-1EF9, U+20AB; }
+@font-face { font-family: "Space Grotesk"; font-weight: 300 700; font-display: swap; src: url("fonts/space-grotesk-latin-ext.woff2") format("woff2"); unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF; }
+@font-face { font-family: "Space Grotesk"; font-weight: 300 700; font-display: swap; src: url("fonts/space-grotesk-latin.woff2") format("woff2"); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+@font-face { font-family: "Archivo Black"; font-weight: 400; font-display: swap; src: url("fonts/archivo-black-latin-ext.woff2") format("woff2"); unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF; }
+@font-face { font-family: "Archivo Black"; font-weight: 400; font-display: swap; src: url("fonts/archivo-black-latin.woff2") format("woff2"); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+
+:root {
+  --ink: light-dark(#141414, #f7f0df);
+  --pink: light-dark(#ff3d9a, #ff5cad);   /* fluorescent pink ink */
+  --blue: light-dark(#2f6bff, #5b86ff);   /* the second ink, printed slightly off */
+  --yellow: #ffe14d;                       /* highlighter: the same in both themes, always with dark ink on it */
+  --hard: light-dark(#141414, #ff5cad);   /* hard shadows: ink by day, pink by night */
+  --route: light-dark(#141414, var(--yellow)); /* a planned route: far darker (or, at night, lighter) than the pink */
+
+  --background: light-dark(#fff6e3, #17141d);
+  --foreground: var(--ink);
+  --card: light-dark(#ffffff, #221e2a);
+  --card-foreground: var(--ink);
+  --primary: light-dark(#c8137a, #ff6bbd);
+  --primary-foreground: light-dark(#ffffff, #17141d);
+  --secondary: var(--yellow);
+  --secondary-foreground: #141414;
+  --muted: light-dark(#f5e8c8, #2c2736);
+  --muted-foreground: light-dark(#51473a, #c6bed2);
+  --faint: light-dark(#fbf0d6, #1e1b25);
+  --faint-foreground: light-dark(#8c7f66, #8a8299);
+  --accent: var(--yellow);                 /* hover */
+  --border: var(--ink);
+  --input: var(--ink);
+  --ring: var(--blue);
+  --success: light-dark(#00843f, #5ee08f);
+  --warning: light-dark(#b35c00, #ffc94d);
+  --danger: light-dark(#d4202c, #ff7d7d);
+
+  --radius-small: 4px;
+  --radius-medium: 8px;
+  --radius-large: 14px;
+
+  --font-sans: "Space Grotesk", system-ui, sans-serif;
+  --font-display: "Archivo Black", "Arial Black", sans-serif;
+  --font-medium: 600;
+  --font-semibold: 700;
+  --font-bold: 700;
+
+  /* Hard offset shadows; the 1px ring thickens borders to 2px. */
+  --shadow-small: 2px 2px 0 var(--hard);
+  --shadow-medium: 0 0 0 1px var(--ink), 3px 3px 0 1px var(--hard);
+  --shadow-large: 0 0 0 1px var(--ink), 5px 5px 0 1px var(--hard);
+}
+
+/* Buttons: filled ones get an ink outline and a hard shadow, and press down when clicked.
+   Hovering puts the yellow highlighter behind outline and ghost buttons and menu items,
+   always with dark ink on it. */
+:is(button, a.button, [type="submit"]):not(.outline, .ghost, [role="menuitem"]) { border-color: var(--ink); box-shadow: var(--shadow-small); }
+:is(button, a.button, [type="submit"]):not(.outline, .ghost, [role="menuitem"]):active { translate: 2px 2px; box-shadow: none; }
+:is(button, a.button):is(.outline, .ghost):not([data-variant]):hover, [role="menuitem"]:is(:hover, :focus) { color: #141414; }
+.badge { border: 1.5px solid currentColor; }
+/* Headings in the name's poster type; cards and alerts get the full ink outline. */
+:is(h1, h2, h3) { font-family: var(--font-display); font-weight: 400; letter-spacing: -.01em; }
+.card { box-shadow: var(--shadow-medium); }
+[role="alert"] { border: 1.5px solid var(--ink); border-inline-start: var(--space-2) solid var(--_variant-color, var(--ink)); }
+figure[data-variant="avatar"]:not([role="group"]) { background-color: var(--pink); color: #141414; font-weight: 700; }
+
 
 /* Top bar: Oat's [data-topnav] across the whole window as three columns: the name at the
    left, the search box in the middle and the account menu (or Sign in and Join) at the right.
@@ -31,6 +103,7 @@ fieldset.group > a.button:last-child { border-radius: 0 var(--radius-medium) var
 }
 .discover:focus { outline: none; }
 .discover p { margin: 0 0 var(--space-2); }
+.discover small { text-transform: uppercase; letter-spacing: .08em; font-weight: 700; color: var(--ink); }
 .discover nav { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-2); }
 .discover nav a { justify-content: flex-start; }
 [role="search"]:focus-within:has(input:placeholder-shown) .discover { display: block; }
@@ -38,6 +111,12 @@ fieldset.group > a.button:last-child { border-radius: 0 var(--radius-medium) var
 [role="search"]:focus-within:has(input:placeholder-shown) fieldset > :last-child { border-end-end-radius: 0; }
 @media (max-width: 640px) { .discover nav { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 [data-topnav] > a { justify-self: start; }
+/* The name, slapped on like a sticker. */
+[data-topnav] > a {
+  padding: var(--space-1) var(--space-3); rotate: -2deg;
+  background-color: var(--yellow); color: #141414; border: 2px solid #141414; box-shadow: 3px 3px 0 var(--hard);
+}
+[data-topnav] > a strong { font: 400 1.15rem/1.3 var(--font-display); letter-spacing: -.01em; }
 [data-topnav] .who { justify-self: end; flex-wrap: nowrap; } /* the search box narrows instead */
 [data-topnav] .who [popovertarget] { border-radius: var(--radius-full); }
 ot-dropdown button[role="menuitem"] { font-size: inherit; font-weight: inherit; } /* Sign out matches the links */
@@ -53,9 +132,6 @@ ot-dropdown button[role="menuitem"] { font-size: inherit; font-weight: inherit; 
 .map-page { height: 100dvh; overflow: hidden; }
 .map-page [data-topnav] { position: fixed; inset: 0 0 auto; background: none; border-bottom: 0; pointer-events: none; }
 .map-page [data-topnav] > * { pointer-events: auto; }
-/* The name is just the logotype over the map, like a watermark, with a halo in the page's
-   colour so it stays readable over the streets. */
-.map-page [data-topnav] > a { text-shadow: 0 0 2px var(--background), 0 0 2px var(--background), 0 0 4px var(--background); }
 .map-page [data-topnav] :is(fieldset, .who [popovertarget], .who .button) { box-shadow: var(--shadow-medium); }
 .map-page [data-topnav] .who .ghost { background-color: var(--card); }
 
@@ -81,7 +157,7 @@ ot-dropdown button[role="menuitem"] { font-size: inherit; font-weight: inherit; 
 
 /* A lunch you're planning, in the footer: its title, when it is and where it's at, opening the plan. */
 .lunch-status {
-  max-width: 100%; gap: var(--space-3); border-radius: var(--radius-full);
+  max-width: 100%; gap: var(--space-3); border-radius: var(--radius-full); border-width: 2px;
   background-color: var(--card); box-shadow: var(--shadow-large); white-space: nowrap;
 }
 .lunch-status:hover { background-color: var(--accent); }
@@ -161,9 +237,9 @@ ot-dropdown button[role="menuitem"] { font-size: inherit; font-weight: inherit; 
   .places > li > .button { grid-area: 3 / 1; justify-self: start; margin-top: var(--space-1); }
 }
 
-/* Your own rating: labelled "You", in ink rather than the average's gold. */
+/* Your own rating: labelled "You", in ink rather than the average's pink. */
 .mine { white-space: nowrap; }
-.mine .stars { color: var(--primary); }
+.mine .stars { color: var(--ink); }
 
 /* Oat 1.1.0 fix: a column's offset (offset-N) is a variable that the columns of a grid nested
    inside it inherit, so they come out wider. Each grid starts its columns with no offset. */
@@ -188,24 +264,26 @@ figure[data-variant="avatar"][role="group"] > figure[data-variant="avatar"]:last
 
 /* Star ratings. */
 .score { white-space: nowrap; }
-.stars { color: var(--warning); letter-spacing: 1px; }
-.stars .off { color: var(--border); }
+.stars { color: var(--pink); letter-spacing: 1px; }
+.stars .off { color: light-dark(#e0d3b4, #4a4458); }
 
 /* Picking a rating: radio buttons drawn as stars, highest first. */
 .stars-input { display: inline-flex; flex-direction: row-reverse; justify-content: flex-end; gap: var(--space-1); }
 .stars-input input { position: absolute; opacity: 0; width: 1px; height: 1px; }
 .stars-input label { font-size: 1.8rem; line-height: 1; color: var(--faint-foreground); cursor: pointer; }
 .stars-input input:checked ~ label,
-.stars-input label:hover, .stars-input label:hover ~ label { color: var(--warning); }
+.stars-input label:hover, .stars-input label:hover ~ label { color: var(--pink); }
 .stars-input input:focus-visible + label { outline: 2px solid var(--ring); border-radius: var(--radius-small); }
 
 /* The skyway map (SVG drawn by sql/components/map.sql) fills the window behind everything
    (.map-full). The SVG fits the whole drawing in and the streets carry on to the edges.
    --map-bg is the map's colour; the building names are outlined in it so they stay readable
-   over the skyways. */
+   over the skyways. The paper has a halftone; the streets are printed in pale blue. */
 .map-full {
-  --map-bg: light-dark(var(--muted), var(--faint)); --street: light-dark(var(--background), var(--muted));
+  --map-bg: light-dark(#fff1cf, #1b1824); --street: light-dark(#d4e3fd, #29243d);
   position: fixed; inset: 0; background-color: var(--map-bg);
+  background-image: radial-gradient(light-dark(rgb(0 0 0 / .1), rgb(255 255 255 / .08)) 1px, transparent 1.5px);
+  background-size: 7px 7px;
 }
 .mapwrap, .map-view { position: relative; height: 100%; }
 svg.map { display: block; width: 100%; height: 100%; overflow: visible; } /* the streets run on past the drawing */
@@ -229,27 +307,35 @@ svg.map { --z: 1; }
 svg.map :is(.mk, .streets text) { transform: scale(calc(1 / var(--z))); }
 svg.map .mk > :is(circle, polygon) { transform: scale(var(--dot, 1)); } /* smaller when zoomed far out */
 svg.map .off { display: none; }
-/* Every skyway looks the same; a planned route (.on) is drawn thicker and darker. Buildings
-   are rings (circle). Yours (.home) is a star (polygon), drawn like the rings for now; the one
-   the page is about, or a route's start (.focus), has a thick orange outline; a building that
-   is both gets both. */
+/* Every skyway looks the same: pink, with a blue copy printed slightly off. A planned route
+   (.on) mustn't depend on colour to stand out, since pink and blue look alike to many
+   colour-blind people: it's drawn thick in --route, which is far darker than the pink by day
+   and far lighter at night, its buildings get thick rings in it, and the rest of the network
+   fades back while it's shown. Buildings are rings (circle). Yours (.home) is a yellow star
+   (polygon); the one the page is about, or a route's start (.focus), has a thick blue
+   outline; a building that is both gets both. */
 /* Streets go under everything, faint so the skyways and buildings stand out: bands a shade
    off the map's colour (--street), with their names in them. They don't take clicks or drags. */
 svg.map .streets { pointer-events: none; }
 svg.map .streets line { stroke: var(--street); stroke-width: min(11px, 24px / var(--z)); } /* at most 24px on screen */
-svg.map .streets text { font-size: 9px; text-anchor: middle; fill: var(--faint-foreground); }
-svg.map line.sky { stroke: var(--faint-foreground); stroke-width: calc(5px / var(--z)); stroke-linecap: round; }
-svg.map line.sky.on { stroke: var(--primary); stroke-width: calc(7px / var(--z)); }
-svg.map .bldg :is(circle, polygon) { fill: var(--card); stroke: var(--primary); stroke-width: 3; stroke-linejoin: round; }
-svg.map .bldg.on :is(circle, polygon) { fill: var(--primary); }
-svg.map .bldg.home polygon { stroke-width: 2.5; } /* a thinner outline keeps the star's middle open */
-svg.map .bldg.focus :is(circle, polygon) { stroke: var(--warning); stroke-width: 5; }
+svg.map .streets text { font-size: 9px; font-weight: 700; text-anchor: middle; fill: light-dark(#3b63b5, #8f8bd6); }
+svg.map line.sky {
+  stroke: var(--pink); stroke-width: calc(6px / var(--z)); stroke-linecap: round;
+  filter: drop-shadow(calc(2.5px / var(--z)) calc(2px / var(--z)) 0 rgb(from var(--blue) r g b / .8));
+}
+svg.map line.sky.on { stroke: var(--route); stroke-width: calc(10px / var(--z)); filter: none; }
+svg.map:has(line.sky.on) line.sky:not(.on) { opacity: .3; filter: none; }
+svg.map:has(line.sky.on) .bldg:not(.on) { opacity: .4; }
+svg.map .bldg :is(circle, polygon) { fill: var(--card); stroke: var(--ink); stroke-width: 3; stroke-linejoin: round; }
+svg.map .bldg circle { r: 7.5; }
+svg.map .bldg.on :is(circle, polygon) { stroke: var(--route); stroke-width: 4.5; }
+svg.map .bldg.home polygon { fill: var(--yellow); stroke: #141414; stroke-width: 2; } /* a thinner outline keeps the star's middle open */
+svg.map .bldg.focus :is(circle, polygon) { stroke: var(--blue); stroke-width: 5; }
 svg.map .bldg.home.focus polygon { stroke-width: 3; }
 svg.map .bldg text {
-  font-size: 11px; font-weight: 500; text-anchor: middle; fill: var(--muted-foreground);
+  font-size: 12px; font-weight: 700; text-anchor: middle; fill: var(--ink);
   paint-order: stroke; stroke: var(--map-bg, var(--card)); stroke-width: 4px; stroke-linejoin: round;
 }
-svg.map .bldg:is(.on, .home, .focus) text { fill: var(--foreground); font-weight: 700; }
 svg.map a:hover :is(circle, polygon) { fill: var(--accent); }
 
 /* htmx: a button waiting for the server. */

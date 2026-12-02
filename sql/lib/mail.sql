@@ -3,12 +3,15 @@
 create or replace function internal.email_html(heading text, body_html text, button_label text, button_url text)
 returns text
 language sql immutable as $$
-  select format($html$<div style="font-family:system-ui,sans-serif;max-width:520px;margin:auto;color:#1b2430">
-  <p style="font-weight:700;color:#0b6e4f;margin:0 0 16px">SkywayHero</p>
-  <h1 style="font-size:20px;margin:0 0 12px">%s</h1>
+  -- The Lunch Club look (static/site.css) in inline styles, since mail clients ignore style sheets
+  -- and web fonts: cream paper, the name as a yellow sticker and a pink button, both with hard
+  -- shadows. Without Archivo Black it falls back to Arial Black; without box-shadow, flat.
+  select format($html$<div style="font-family:'Space Grotesk',system-ui,sans-serif;max-width:520px;margin:auto;padding:24px;background:#fff6e3;border-radius:14px;color:#141414">
+  <p style="margin:0 0 20px"><span style="display:inline-block;padding:4px 12px;background:#ffe14d;color:#141414;border:2px solid #141414;box-shadow:3px 3px 0 #141414;font-family:'Archivo Black','Arial Black',Arial,sans-serif;font-weight:900">SkywayHero</span></p>
+  <h1 style="font-family:'Archivo Black','Arial Black',Arial,sans-serif;font-weight:900;font-size:22px;margin:0 0 12px">%s</h1>
   %s
-  <p style="margin:24px 0"><a href="%s" style="background:#0b6e4f;color:#fff;padding:10px 16px;border-radius:8px;text-decoration:none">%s</a></p>
-  <p style="color:#6b7684;font-size:13px">You're getting this because someone used this address on SkywayHero.</p>
+  <p style="margin:24px 0"><a href="%s" style="display:inline-block;background:#c8137a;color:#fff;padding:10px 16px;border:2px solid #141414;border-radius:8px;box-shadow:2px 2px 0 #141414;font-weight:700;text-decoration:none">%s</a></p>
+  <p style="color:#51473a;font-size:13px">You're getting this because someone used this address on SkywayHero.</p>
 </div>$html$, internal.h(heading), body_html, internal.h(button_url), internal.h(button_label))
 $$;
 

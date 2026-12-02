@@ -38,7 +38,7 @@ The tech stack follows the sage advice that _Postgres is all you need_:
 | PostgREST | `GET/POST /rpc/<name>` → `select api.<name>(...)`, returns the function's HTML |
 | Caddy + Mercure | HTTPS, `/static`, friendly URLs → `/rpc/*`, session cookie → JWT header, SSE hub |
 | htmx | One script tag; swaps fragments; the SSE extension refetches on "changed" events |
-| Oat, Panzoom | Styling for plain HTML, and panning and zooming the map; small files in `static/`, no build step |
+| Oat, Panzoom | Styling for plain HTML, and panning and zooming the map; small files in `static/` with the two fonts (Space Grotesk and Archivo Black), no build step |
 | Mailpit/Resend | Mailpit is a development mail catcher; the outbox sends to Resend in production |
 
 A request: the browser asks for `/places/second-floor-pho` → Caddy rewrites it to `/rpc/place?slug=second-floor-pho` and copies the `jwt` cookie into `Authorization` → PostgREST switches to `web_anon` or `web_user` and runs `api.place('second-floor-pho')` → the function returns HTML.

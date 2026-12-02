@@ -21,7 +21,7 @@ The backlog is the repository's GitHub issues. Each feature issue has a "Keep it
 | Place search | Generated `tsvector` + GIN, prefix matching, updates as you type; buildings too; six kinds of places (`internal.kinds()`) for Discover | `sql/components/places.sql`, `sql/lib/search.sql` |
 | Walking routes | Dijkstra over skyway links, respects building hours and stairs | `sql/lib/skyway.sql` |
 | Skyway map | SVG drawn by SQL from building and street coordinates; panned and zoomed in the browser by Panzoom, with markers and names kept the same size on screen and only the names that fit at that zoom shown | `sql/components/map.sql`, `static/app.js`, `static/site.css` |
-| Page layout | Oat (a small CSS and JS library) styles plain HTML; the map fills the window on map pages, with panels over it | `sql/components/layout.sql`, `static/site.css` |
+| Page layout | Oat (a small CSS and JS library) styles plain HTML, and its variables at the top of `site.css` give it the Lunch Club look (a neo-brutalist risograph zine, in light and dark); the map fills the window on map pages, with panels over it | `sql/components/layout.sql`, `static/site.css` |
 | Reviews | Row-level security; soft delete; ratings read model refreshed by pg_cron | `sql/api/review/`, `sql/components/reviews.sql` |
 | Group lunch | Event sourcing (`data.events` → projections) | `sql/lib/events.sql`, `sql/api/lunch/` |
 | Fair suggestions | Walk time from every participant; rank by votes, then by the longest walk | `sql/lib/lunch.sql` |
@@ -64,7 +64,7 @@ The backlog is the repository's GitHub issues. Each feature issue has a "Keep it
 │   ├── migrate.sh                in the db container: pending migrations + code.sql, one transaction
 │   ├── initdb.sh                 in the db container: first start (migrate, secrets, sample data)
 │   └── db-start.sh               in the db container: starts Postgres, then migrates
-└── static/                       htmx + SSE extension, Oat, Panzoom, app.js (toasts, the map), site.css
+└── static/                       htmx + SSE extension, Oat, Panzoom, app.js (toasts, the map), site.css, fonts/
 ```
 
 Everything in `lib/` and `components/` lives in the `internal` schema, which isn't exposed over HTTP. Only `api/` functions are endpoints.
