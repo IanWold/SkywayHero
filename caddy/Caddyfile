@@ -85,6 +85,7 @@
 	rewrite /reviews /rpc/reviews
 	rewrite /help /rpc/help
 	rewrite /support /rpc/support
+	rewrite /admin /rpc/admin
 	rewrite /admin/places/new /rpc/business_edit
 	rewrite /admin/stats /rpc/stats
 

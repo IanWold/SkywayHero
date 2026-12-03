@@ -20,7 +20,8 @@ for p in / /places "/places?q=pho" "/places?q=gaviidae" "/places?category=restau
   check 200 "$p"
 done
 check 404 /places/no-such-place
-check 303 /admin/places/new            # members only: redirected to /login
+check 303 /admin                       # members only: redirected to /login
+check 303 /admin/places/new
 
 login="$(curl -sk -c "$jar" -H 'HX-Request: true' -X POST "$BASE/rpc/login" \
   --data-urlencode email=alice@example.com --data-urlencode password=skyway-demo \
@@ -28,6 +29,7 @@ login="$(curl -sk -c "$jar" -H 'HX-Request: true' -X POST "$BASE/rpc/login" \
 if grep -qi '^set-cookie: jwt=' <<<"$login"; then echo "ok   sign in as alice@example.com"; else echo "FAIL sign in"; fail=1; fi
 
 check 200 /lunch/teamlunch -b "$jar"
+check 200 /admin -b "$jar"
 check 200 /admin/places/new -b "$jar"
 check 200 "/rpc/lunch_body?code=teamlunch" -b "$jar" -H 'HX-Request: true'
 check 200 "/rpc/lunch_edit?code=teamlunch" -b "$jar" -H 'HX-Request: true'

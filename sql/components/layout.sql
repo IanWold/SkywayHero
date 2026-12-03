@@ -10,12 +10,14 @@ language sql stable as $$
       <menu popover id="account-menu">
         <a role="menuitem" class="unstyled" href="/lunch">My lunches</a>
         <a role="menuitem" class="unstyled" href="/reviews">My reviews</a><hr>
-        <a role="menuitem" class="unstyled" href="/account">My account</a><hr>
+        <a role="menuitem" class="unstyled" href="/account">My account</a>{{{admin}}}<hr>
         <a role="menuitem" class="unstyled" href="/help">Help + About</a>
         <a role="menuitem" class="unstyled" href="/support">Support SkywayHero</a><hr>
         <button role="menuitem" class="ghost" hx-post="/rpc/logout">Sign out</button>
       </menu>
-    </ot-dropdown>$html$, jsonb_build_object('avatar', internal.avatar(u.display_name)))
+    </ot-dropdown>$html$, jsonb_build_object(
+      'avatar', internal.avatar(u.display_name),
+      'admin', case when internal.is_admin() then '<a role="menuitem" class="unstyled" href="/admin">Admin</a>' else '' end))
        from data.users u where u.id = internal.uid()),
     '<a class="button ghost small" href="/help">Help</a><a class="button ghost small" href="/login">Sign in</a>'
     '<a class="button small" href="/signup">Join</a>')

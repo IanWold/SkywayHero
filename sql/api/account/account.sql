@@ -10,8 +10,7 @@ begin
 <div class="row"><div class="col-6 offset-3">
 <h1>Your account</h1>
 {{{form}}}
-<p class="mt-4"><a href="/lunch">Your lunch plans</a>{{{admin_links}}}</p>
+<p class="mt-4"><a href="/lunch">Your lunch plans</a></p>
 </div></div>$html$, jsonb_build_object(
-    'form', internal.account_form(),
-    'admin_links', case when internal.is_admin() then ' · <a href="/admin/places/new">Add a place</a> · <a href="/admin/stats">Stats</a>' else '' end)));
+    'form', internal.account_form())));
 end $$;

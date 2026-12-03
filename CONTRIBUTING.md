@@ -31,7 +31,7 @@ The backlog is the repository's GitHub issues. Each feature issue has a "Keep it
 | Concurrent edits | `version` column, conflict message | `sql/api/lunch/update.sql`, `sql/api/business/save.sql` |
 | Change history | Generic audit trigger | `sql/lib/audit.sql` |
 | Telemetry | Usage counts from the tables that already record activity; calls and timing per endpoint from `pg_stat_statements`, saved hourly by pg_cron; Caddy's access log as JSON, without IPs or headers; statements over 500 ms logged, without their parameters | `sql/lib/telemetry.sql`, `sql/api/stats/`, `caddy/Caddyfile` |
-| Admin | Add, edit and close places (`/admin/places/new`); usage and endpoint stats (`/admin/stats`) | `sql/api/business/`, `sql/api/stats/` |
+| Admin | A landing page linking the admin pages (`/admin`, in the account menu for admins); add, edit and close places (`/admin/places/new`); usage and endpoint stats (`/admin/stats`) | `sql/api/admin/`, `sql/api/business/`, `sql/api/stats/` |
 | Read replicas | Commands → primary, queries → replicas, routed by Caddy | `docker-compose.replicas.yml`, `caddy/routing/` |
 
 ## Layout

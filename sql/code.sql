@@ -45,6 +45,7 @@ set client_min_messages = warning;
 -- /rpc/<resource>_<action> is sql/api/<resource>/<action>.sql
 \ir api/account/account.sql
 \ir api/account/save.sql
+\ir api/admin/admin.sql
 \ir api/auth/login.sql
 \ir api/auth/login_page.sql
 \ir api/auth/logout.sql

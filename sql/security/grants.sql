@@ -47,7 +47,7 @@ begin
          'account_save', 'review_save', 'review_delete', 'lunch_body',
          'lunch_create', 'lunch_join', 'lunch_leave', 'lunch_set_start', 'lunch_vote',
          'lunch_edit', 'lunch_decide', 'lunch_reopen', 'lunch_cancel', 'lunch_update', 'lunch_invite',
-         'business_edit', 'business_save', 'business_close', 'stats'])
+         'business_edit', 'business_save', 'business_close', 'stats', 'admin'])
   loop
     execute format('revoke execute on function %s from web_anon', f);
   end loop;
