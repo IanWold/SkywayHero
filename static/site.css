@@ -124,6 +124,7 @@ ot-dropdown button[role="menuitem"] { font-size: inherit; font-weight: inherit; 
   :root { --bar-h: 6.75rem; }
   [data-topnav] { grid-template-columns: 1fr auto; }
   [data-topnav] [role="search"] { grid-column: 1 / -1; grid-row: 2; }
+  [data-topnav]:not(:has([role="search"])) { --bar-h: 3.5rem; } /* the error pages (static/errors/) have no search box */
 }
 
 /* Map pages (body.map-page: home, search, a building, a place, a route): the map fills the

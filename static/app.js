@@ -14,13 +14,17 @@
   // internal.flash() sends HX-Trigger: {"flash": {"message": "...", "kind": "..."}}
   document.body.addEventListener("flash", (event) => toast(event.detail?.message, event.detail?.kind));
 
-  // htmx doesn't swap 4xx and 5xx responses, and PostgREST sends its errors as JSON.
+  // htmx doesn't swap 4xx and 5xx responses. PostgREST sends its errors as JSON, and the
+  // database's message is for developers: it shows only on localhost.
   document.body.addEventListener("htmx:responseError", (event) => {
-    const request = event.detail.xhr;
-    let message = `Something went wrong (${request.status}).`;
-    try {
-      message = JSON.parse(request.responseText)?.message || message;
-    } catch (_) { /* not JSON */ }
+    let message = "Something went wrong. Try again.";
+    if (location.hostname === "localhost") {
+      const request = event.detail.xhr;
+      message = `Something went wrong (${request.status}).`;
+      try {
+        message = JSON.parse(request.responseText)?.message || message;
+      } catch (_) { /* not JSON */ }
+    }
     toast(message, "error");
   });
 

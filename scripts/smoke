@@ -25,14 +25,22 @@ check 303 /admin                       # members only: redirected to /login
 check 303 /admin/places/new
 check 303 /admin/suggestions
 
-has() {  # has <path> <text>: the page contains the text
-  local page; page="$(curl -sk "$BASE$1")"
+has() {  # has <path> <text> [curl args...]: the page contains the text
+  local page; page="$(curl -sk "${@:3}" "$BASE$1")"
   if grep -qF -- "$2" <<<"$page"; then echo "ok   $1 has $2"; else echo "FAIL $1 is missing $2"; fail=1; fi
 }
 lacks() {  # lacks <path> <text>: the page doesn't contain the text
   local page; page="$(curl -sk "$BASE$1")"
   if grep -qF -- "$2" <<<"$page"; then echo "FAIL $1 has $2"; fail=1; else echo "ok   $1 lacks $2"; fi
 }
+
+# Errors: a page load gets a plain page instead of PostgREST's JSON (static/errors/);
+# htmx requests keep the JSON, for static/app.js's toast.
+check 404 /no-such-page
+has /no-such-page '<h1>Not found</h1>'
+has "/rpc/place?slug=x&extra=1" '<h1>Not found</h1>'                 # PostgREST: no such function
+has "/rpc/place?slug=x&extra=1" '"code":"PGRST202"' -H 'HX-Request: true'
+has /rpc/review_delete '<h1>Something went wrong</h1>' -d id=x         # not a number: 400
 
 # Suggest an edit: a link on places, buildings and each skyway; signed out, the form asks you to sign in.
 has /places/second-floor-pho 'href="/suggest?place=second-floor-pho"'

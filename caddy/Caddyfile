@@ -22,9 +22,22 @@
 	}
 }
 
-# PostgREST answers 401 when the JWT has expired or an anonymous visitor calls a
-# members-only function: clear the cookie and send them to sign in.
+# A plain page from static/errors/ instead of an error: <page>.html, or 500.html when
+# there's none, with the error's status. Static, so it shows while the database is down.
+#   import error_page <page> <status>
+(error_page) {
+	root * /srv/static/errors
+	try_files /{args[0]}.html /500.html
+	method * GET
+	header Cache-Control no-store
+	file_server {
+		status {args[1]}
+	}
+}
+
 (postgrest_errors) {
+	# PostgREST answers 401 when the JWT has expired or an anonymous visitor calls a
+	# members-only function: clear the cookie and send them to sign in.
 	@unauthorized status 401
 	handle_response @unauthorized {
 		header Set-Cookie "jwt=; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=0"
@@ -35,6 +48,23 @@
 		}
 		handle {
 			redir * "/login?next={http.request.orig_uri.path}" 303
+		}
+	}
+
+	# PostgREST's other errors are JSON (an endpoint's own errors, such as Not found, are
+	# HTML and pass through). A page load gets a plain page; htmx requests keep the JSON,
+	# and static/app.js shows a short toast. The details are in the database's log.
+	@error {
+		status 4xx 5xx
+		header Content-Type application/json*
+	}
+	handle_response @error {
+		@htmx header HX-Request true
+		handle @htmx {
+			copy_response
+		}
+		handle {
+			import error_page {rp.status_code} {rp.status_code}
 		}
 	}
 }
@@ -117,7 +147,12 @@
 
 	# Anything not listed is 404, including PostgREST's OpenAPI description.
 	handle {
-		respond "Not found" 404
+		import error_page 404 404
+	}
+
+	# Caddy's own errors when PostgREST can't be reached (restarting, or every replica down).
+	handle_errors 502 503 504 {
+		import error_page 503 {err.status_code}
 	}
 }
 

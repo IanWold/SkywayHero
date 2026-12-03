@@ -36,7 +36,7 @@ The tech stack follows the sage advice that _Postgres is all you need_:
 | PostgreSQL 17 | Tables, logic, HTML rendering, permissions (roles + row-level security) |
 | pg_net, pg_cron | HTTP calls from SQL (live updates, email) and scheduled jobs; built into `db/Dockerfile` |
 | PostgREST | `GET/POST /rpc/<name>` → `select api.<name>(...)`, returns the function's HTML |
-| Caddy + Mercure | HTTPS, `/static`, friendly URLs → `/rpc/*`, session cookie → JWT header, SSE hub |
+| Caddy + Mercure | HTTPS, `/static`, friendly URLs → `/rpc/*`, session cookie → JWT header, error pages, SSE hub |
 | htmx | One script tag; swaps fragments; the SSE extension refetches on "changed" events |
 | Oat, Panzoom | Styling for plain HTML, and panning and zooming the map; small files in `static/` with the two fonts (Space Grotesk and Archivo Black), no build step |
 | Mailpit/Resend | Mailpit is a development mail catcher; the outbox sends to Resend in production |

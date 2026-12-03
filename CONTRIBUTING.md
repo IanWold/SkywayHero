@@ -34,6 +34,7 @@ The backlog is the repository's GitHub issues. Each feature issue has a "Keep it
 | Telemetry | Usage counts from the tables that already record activity; calls and timing per endpoint from `pg_stat_statements`, saved hourly by pg_cron; Caddy's access log as JSON, without IPs or headers; statements over 500 ms logged, without their parameters | `sql/lib/telemetry.sql`, `sql/api/stats/`, `caddy/Caddyfile` |
 | Admin | A landing page linking the admin pages (`/admin`, in the account menu for admins); suggested edits (`/admin/suggestions`); add, edit and close places (`/admin/places/new`); usage and endpoint stats (`/admin/stats`) | `sql/api/admin/`, `sql/api/business/`, `sql/api/stats/` |
 | Read replicas | Commands → primary, queries → replicas, routed by Caddy | `docker-compose.replicas.yml`, `caddy/routing/` |
+| Error pages | PostgREST's errors are JSON: Caddy gives a page load a static page instead (Not found, Something went wrong, or Back in a moment while the database restarts), and a failed htmx request gets a short toast | `static/errors/`, `caddy/Caddyfile`, `static/app.js` |
 
 ## Layout
 
@@ -45,7 +46,7 @@ The backlog is the repository's GitHub issues. Each feature issue has a "Keep it
 ├── db/Dockerfile                 postgres:17 + pg_net + pg_cron + sql/ (built from the repo root)
 ├── caddy/
 │   ├── Dockerfile                Caddy with Mercure + Caddyfile + static/
-│   ├── Caddyfile                 site, friendly URLs, Mercure hub, 401 → /login
+│   ├── Caddyfile                 site, friendly URLs, Mercure hub, 401 → /login, error pages
 │   └── routing/                  primary.caddy | replicas.caddy (POSTGREST_ROUTING)
 ├── sql/
 │   ├── migrations/               tables, indexes, roles: numbered, each applied once
@@ -65,7 +66,7 @@ The backlog is the repository's GitHub issues. Each feature issue has a "Keep it
 │   ├── migrate.sh                in the db container: pending migrations + code.sql, one transaction
 │   ├── initdb.sh                 in the db container: first start (migrate, secrets, sample data)
 │   └── db-start.sh               in the db container: starts Postgres, then migrates
-└── static/                       htmx + SSE extension, Oat, Panzoom, app.js (toasts, the map), site.css, fonts/
+└── static/                       htmx + SSE extension, Oat, Panzoom, app.js (toasts, the map), site.css, fonts/, errors/
 ```
 
 Everything in `lib/` and `components/` lives in the `internal` schema, which isn't exposed over HTTP. Only `api/` functions are endpoints.
@@ -88,7 +89,7 @@ Helpers worth knowing when writing pages: `internal.page()` wraps a fragment in 
 
 ## Testing
 
-- **`scripts/smoke`:** every page renders, sign-in works, and routes and Connects to lists go through junctions. Needs the sample data. Run it after any change.
+- **`scripts/smoke`:** every page renders, sign-in works, errors get the plain pages, and routes and Connects to lists go through junctions. Needs the sample data. Run it after any change.
 - **`tests/browser`:** search as you type and by kind, then two browsers plan one lunch: join from the link, live updates over SSE, editing the details while a live update arrives, voting, a toast, deciding, a review. Run it after changing pages, htmx attributes, `static/`, Caddy or Mercure. Set up once with `cd tests/browser && npm install && npx playwright install chromium`, then `npm test` (`BASE=…` for another address, `SCREENSHOTS=shots` to save screenshots). It adds a lunch plan and a review; `scripts/reset --yes` cleans up.
 - **`tests/railway-sim/compose.yml`:** the Railway setup on your machine: images only, `*.railway.internal` names, `lost+found` in the volume, plain HTTP on port 8081. Use it after changing the Dockerfiles, `scripts/db-start.sh`, `scripts/initdb.sh`, `scripts/migrate.sh` or the Caddy config. Instructions are at the top of the file.
 - **Restructuring SQL** without meaning to change behaviour: save `docker compose exec -T db pg_dump -U postgres -s --no-owner postgres` before, run `scripts/reset --yes`, dump again and diff. The dumps should match.
@@ -109,7 +110,8 @@ Helpers worth knowing when writing pages: `internal.page()` wraps a fragment in 
 - **Numbered migrations for tables, everything else re-created, in one transaction.** `scripts/migrate.sh` is hand-written because migration tools run each migration in its own transaction and don't handle re-created code. Views and policies are dropped before migrations so a migration can change any column.
 - **The database migrates itself on start,** so on Railway a push is a deploy and nobody has to run anything.
 - **One file per endpoint, named after its URL:** `/rpc/lunch_vote` is `sql/api/lunch/vote.sql`.
-- **Cross-cutting HTTP lives in Caddy:** friendly URLs, the session cookie → `Authorization` header, `Accept: text/html`, 401 → sign-in, and the `wrote=1` cookie for reading your own writes with replicas. No endpoint can forget them.
+- **Cross-cutting HTTP lives in Caddy:** friendly URLs, the session cookie → `Authorization` header, `Accept: text/html`, 401 → sign-in, error pages instead of PostgREST's JSON, and the `wrote=1` cookie for reading your own writes with replicas. No endpoint can forget them.
+- **Error pages are static files** (`static/errors/`), so they show while the database or PostgREST is down. A failed htmx request keeps PostgREST's JSON, and `static/app.js` shows its message only on `localhost`; elsewhere the toast says "Something went wrong. Try again." and the details are in the database's log.
 - **Sessions are JWTs signed in SQL** with pgcrypto's `hmac()` (`internal.jwt_sign`; pgjwt isn't in the image), kept in an HttpOnly cookie.
 
 ## Pitfalls
@@ -154,6 +156,8 @@ Things that cost time while building this, with PostgreSQL 17, PostgREST 16.6, M
 - The cookie → `Authorization` copy only applies to `/rpc/*`. On the hub's path, Mercure would try to validate the session token as a subscriber token and refuse the connection.
 - Don't compress the SSE path (`@compress not path /.well-known/mercure*`).
 - `caddy validate` inside the running container fails on the Mercure hub, whose database the running Caddy holds open. Check a Caddyfile change with `caddy adapt` instead, then `caddy reload`.
+- Caddy catches PostgREST's errors by their JSON `Content-Type`, not by status alone: an endpoint's own Not found (`internal.not_found()`) and Admins only pages are HTML with a 404 or 403, and must pass through.
+- In `handle_response`, `copy_response` already sends the upstream's headers; adding `copy_response_headers` sends them twice.
 
 **Docker and Compose**
 - In a folded YAML block (`>`), a more-indented line keeps its newline, so a continuation line runs as its own command. The replica commands use a literal block (`|`) with `\` continuations.
@@ -223,13 +227,13 @@ After launch:
 - **Live updates:** Railway closes SSE connections after 15 minutes. Mercure sends a heartbeat every 40 seconds, which avoids the 5-minute idle cutoff. The browser reconnects by itself.
 - **Private networking:** Postgres, PostgREST (`*6`) and Caddy all listen on IPv6 as well as IPv4. That covers Railway environments created before October 2025, which are IPv6-only.
 - **Email:** without a working Resend key, the outbox retries each message 5 times and gives up. The rest of the app is unaffected.
-- **Errors:** PostgREST's JSON error messages reach the browser as toasts. That's useful in development; on a public site, catch errors in functions and return friendly HTML instead.
+- **Errors:** a page load that fails shows a plain page from `static/errors/`, and a failed htmx request a "Something went wrong. Try again." toast. The database's message is in the `db` service's log; the toast shows it only on `localhost`.
 - **Telemetry:** usage and endpoint stats are at `/admin/stats` for admins (see "Make someone an admin" under Everyday work). Each service's logs hold Caddy's access log, one JSON line per request without IPs or headers, and the database's errors and statements slower than 500 ms. For downtime, point an uptime monitor at the site's home page, which goes through Caddy, PostgREST and Postgres.
 - **Elsewhere** (a VPS with Docker): set `SITE_ADDRESS` and `APP_ORIGIN` in `.env` to your domain and run the compose file. Caddy gets certificates itself.
 
 What a push looks like: Railway rebuilds only the services whose watch paths changed. `postgrest` never redeploys on a push, since it runs a public image. If a build fails, nothing changes.
 
-- **`db`:** Railway won't run two containers on one volume, so there's a short outage. The old container gets a fast shutdown and PostgREST answers 503 while it reconnects. The new container starts Postgres and migrates; schema and code switch together at commit, and requests that touch the tables wait on the migration's locks for that moment.
+- **`db`:** Railway won't run two containers on one volume, so there's a short outage. The old container gets a fast shutdown and PostgREST answers 503 while it reconnects, which visitors see as a "Back in a moment" page. The new container starts Postgres and migrates; schema and code switch together at commit, and requests that touch the tables wait on the migration's locks for that moment.
 - **`caddy`:** no volume, so a normal handoff. Open SSE connections reconnect to the new container. An event published during the switch can be missed, so a lunch page may stay stale until its next change.
 - **Both in one push:** they deploy in parallel, in no particular order. A new Caddy route to a new endpoint can 404 until the database has migrated.
 - **Rolling back** a deploy brings back the old code but not the old schema, because there are no down migrations. That's safe when migrations only add things: add first, and remove in a later deploy once nothing uses the old thing.
