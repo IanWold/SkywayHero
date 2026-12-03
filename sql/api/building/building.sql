@@ -14,16 +14,14 @@ begin
     return internal.not_found('building');
   end if;
 
-  select w.seconds into walk_s from internal.walk_times(internal.my_home()) w where w.building_id = bl.id;
+  select w.seconds into walk_s from internal.walk_times(internal.my_home()) w where w.node_id = bl.id;
 
   select string_agg(internal.skyway_link_row(
-                      slug => o.slug, name => o.name, crossing => l.crossing, walk_seconds => w.walk_seconds),
+                      slug => o.slug, name => o.name, crossing => n.crossings, walk_seconds => n.walk_seconds),
                     '' order by o.name)
     into links
-    from data.walk_edges w
-    join data.skyway_links l on l.id = w.link_id
-    join data.buildings o on o.id = w.to_id
-   where w.from_id = bl.id;
+    from internal.neighbours(bl.id) n
+    join data.buildings o on o.id = n.building_id;
 
   select string_agg(internal.place_card(
                       slug => b.slug, name => b.name, category => c.name, building => bl.name, price => b.price,

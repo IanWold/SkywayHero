@@ -7,8 +7,44 @@ language sql immutable as $$
             + power((lat2 - lat1) * 110540, 2))
 $$;
 
--- Links are stored once, low id first. A link with no walk time gets one from
--- the buildings' coordinates: 1.2 m/s centre to centre, plus 30 s for doors and corners.
+-- Buildings and junctions are the skyway graph's nodes (data.skyway_nodes): a new
+-- one gets its id there (unless it brings one, as a restore does), and removing one
+-- removes its node, and so its links.
+create or replace function internal.skyway_node() returns trigger
+language plpgsql as $$
+begin
+  if tg_op = 'INSERT' then
+    if new.id is null then
+      insert into data.skyway_nodes default values returning id into new.id;
+    end if;
+    return new;
+  end if;
+  delete from data.skyway_nodes where id = old.id;
+  return null;
+end $$;
+
+create or replace trigger buildings_node
+  before insert on data.buildings
+  for each row execute function internal.skyway_node();
+
+create or replace trigger buildings_node_removed
+  after delete on data.buildings
+  for each row execute function internal.skyway_node();
+
+create or replace trigger junctions_node
+  before insert on data.junctions
+  for each row execute function internal.skyway_node();
+
+create or replace trigger junctions_node_removed
+  after delete on data.junctions
+  for each row execute function internal.skyway_node();
+
+-- Links are stored once, low id first. A link with no walk time gets one from its
+-- ends' coordinates: 1.2 m/s centre to centre, plus 15 s at each building end for
+-- doors and corners. So a link between two buildings gets 30 s, and a walk through
+-- junctions gets no more than that; two junctions on one spot are still 1 s apart.
+-- (This reads the tables, not data.skyway_spots: views are dropped while migrations
+-- run.)
 create or replace function internal.link_fill() returns trigger
 language plpgsql as $$
 declare
@@ -18,10 +54,14 @@ begin
     t := new.a_id; new.a_id := new.b_id; new.b_id := t;
   end if;
   if new.walk_seconds is null then
-    select round(internal.distance_m(a.lat, a.lon, b.lat, b.lon) / 1.2 + 30)::int
+    select greatest(round(internal.distance_m(a.lat, a.lon, b.lat, b.lon) / 1.2 + 15 * (a.doors + b.doors)), 1)::int
       into new.walk_seconds
-      from data.buildings a, data.buildings b
-     where a.id = new.a_id and b.id = new.b_id;
+      from (select lat, lon, 1 as doors from data.buildings where id = new.a_id
+            union all
+            select lat, lon, 0 from data.junctions where id = new.a_id) a,
+           (select lat, lon, 1 as doors from data.buildings where id = new.b_id
+            union all
+            select lat, lon, 0 from data.junctions where id = new.b_id) b;
   end if;
   return new;
 end $$;
@@ -31,6 +71,7 @@ create or replace trigger skyway_links_fill
   for each row execute function internal.link_fill();
 
 -- Is the building's skyway level open at this moment? (null time = ignore hours)
+-- A junction has no hours, so it's always open.
 create or replace function internal.is_open(b bigint, at_time timestamptz) returns boolean
 language sql stable as $$
   select at_time is null
@@ -43,13 +84,14 @@ language sql stable as $$
               and (at_time at time zone 'America/Chicago')::time <  bh.closes)
 $$;
 
--- Dijkstra from one building to every reachable building. The graph is small
--- (a few hundred nodes at most), so plain arrays are fast enough and need no
--- temp tables, which read-only transactions and replicas don't allow.
+-- Dijkstra from one building to every reachable node: buildings and junctions,
+-- which callers tell apart by joining the one they want. The graph is small (a few
+-- hundred nodes at most), so plain arrays indexed by node id are fast enough and
+-- need no temp tables, which read-only transactions and replicas don't allow.
 create or replace function internal.walk_times(
   start_id  bigint,
   at_time   timestamptz default null   -- skip buildings closed at this time
-) returns table (building_id bigint, seconds int, prev_id bigint, link_id bigint)
+) returns table (node_id bigint, seconds int, prev_id bigint, link_id bigint)
 language plpgsql stable as $$
 declare
   dist  int[]     := '{}';
@@ -90,30 +132,57 @@ begin
 
   for i in array_lower(dist, 1) .. array_upper(dist, 1) loop
     if dist[i] is not null then
-      building_id := i; seconds := dist[i]; prev_id := prev[i]; link_id := via[i];
+      node_id := i; seconds := dist[i]; prev_id := prev[i]; link_id := via[i];
       return next;
     end if;
   end loop;
 end $$;
 
+-- The buildings a building connects to: one skyway or tunnel away, through any
+-- junctions but never through another building. Each comes once, with its shortest
+-- walk (the first by crossings when two tie) and the crossings on the way, in order
+-- and each named once (null when none has a name).
+create or replace function internal.neighbours(b bigint)
+returns table (building_id bigint, crossings text, walk_seconds int)
+language sql stable as $$
+  with recursive walk as (
+    select e.to_id as node_id, e.walk_seconds as seconds, array[b, e.to_id] as visited,
+           array_remove(array[e.crossing], null) as crossings
+      from data.walk_edges e
+     where e.from_id = b
+    union all
+    select e.to_id, w.seconds + e.walk_seconds, w.visited || e.to_id,
+           case when e.crossing is null or e.crossing = w.crossings[cardinality(w.crossings)] then w.crossings
+                else w.crossings || e.crossing end
+      from walk w
+      join data.junctions j on j.id = w.node_id
+      join data.walk_edges e on e.from_id = w.node_id
+     where e.to_id <> all (w.visited)
+  )
+  select distinct on (w.node_id) w.node_id, nullif(array_to_string(w.crossings, ', then '), ''), w.seconds
+    from walk w
+    join data.buildings bl on bl.id = w.node_id
+   order by w.node_id, w.seconds, w.crossings
+$$;
+
 -- The shortest path as ordered steps: step 1 is the start (no link), each later
--- step is the building reached and the link used to get there.
+-- step is the node reached (a building or a junction) and the link used to get there.
 create or replace function internal.walk_path(
   from_id  bigint,
   to_id    bigint,
   at_time  timestamptz default null
-) returns table (step int, building_id bigint, link_id bigint, seconds int)
+) returns table (step int, node_id bigint, link_id bigint, seconds int)
 language sql stable as $$
   with recursive t as (
     select * from internal.walk_times(from_id, at_time)
   ), path as (
-    select t.building_id, t.prev_id, t.link_id, t.seconds, 0 as depth
-      from t where t.building_id = to_id
+    select t.node_id, t.prev_id, t.link_id, t.seconds, 0 as depth
+      from t where t.node_id = to_id
     union all
-    select t.building_id, t.prev_id, t.link_id, t.seconds, path.depth + 1
-      from t join path on t.building_id = path.prev_id
+    select t.node_id, t.prev_id, t.link_id, t.seconds, path.depth + 1
+      from t join path on t.node_id = path.prev_id
   )
-  select (row_number() over (order by depth desc))::int, building_id, link_id, seconds
+  select (row_number() over (order by depth desc))::int, node_id, link_id, seconds
     from path
    order by depth desc
 $$;

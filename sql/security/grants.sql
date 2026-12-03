@@ -1,12 +1,13 @@
 -- Privileges for the web roles: tables first, then functions. Re-runnable
 -- (scripts/apply runs it after loading any file), so new functions get the right
 -- grants. Not granted to web roles at all: data.outbox, data.audit_log,
--- data.request_keys, private.*, net.*, cron.*
+-- data.request_keys, data.skyway_nodes, private.*, net.*, cron.*
 
 grant usage on schema api, internal, data to web_anon, web_user;
 
-grant select on data.buildings, data.building_hours, data.skyway_links, data.walk_edges, data.streets,
-                data.categories, data.businesses, data.live_businesses, data.business_ratings
+grant select on data.buildings, data.building_hours, data.junctions, data.skyway_links, data.walk_edges,
+                data.skyway_spots, data.streets, data.categories, data.businesses, data.live_businesses,
+                data.business_ratings
    to web_anon, web_user;
 
 -- Admins add and edit places (pages: /admin/places/...).

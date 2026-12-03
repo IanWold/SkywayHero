@@ -51,21 +51,28 @@ language sql stable as $$
     from st
 $$;
 
--- SVG map of the whole skyway, north up, over the streets. `route` (ordered
--- building ids) is highlighted, `focus` gets a ring, and the viewer's own building
--- is a star. Each building is a group at its spot (.bldg) holding its marker and
--- name in pixels (.mk). The most important come last, so they're drawn on top and
--- named first when not every name fits: the building the page is about (or a
--- route's start), a route's end, its other stops, your building, then buildings
--- with more places, then more skyways.
+-- SVG map of the whole skyway, north up, over the streets. `route` (a path's
+-- ordered node ids, junctions included) is highlighted, `focus` gets a ring, and
+-- the viewer's own building is a star. Each skyway is a line between its ends, so
+-- where a tunnel forks at a junction its lines meet there; a junction has no marker.
+-- Each building is a group at its spot (.bldg) holding its marker and name in
+-- pixels (.mk). The most important come last, so they're drawn on top and named
+-- first when not every name fits: the building the page is about (or a route's
+-- start), a route's end, its other stops, your building, then buildings with more
+-- places, then more skyways. JIT is off: compiling never pays off for a drawing
+-- this small, and tables too small for autovacuum to analyze (data.junctions, the
+-- sample data) led the planner to compile for a quarter of a second.
 create or replace function internal.map_svg(route bigint[] default '{}', focus bigint default null) returns text
-language sql stable as $$
+language sql stable set jit = off as $$
   with fr as (
     select * from internal.map_frame()
+  ), spot as (
+    select s.id,
+           round((60 + (s.lon - fr.lon0) * fr.kx)::numeric, 1) as x,
+           round((30 + (fr.lat1 - s.lat) * fr.ky)::numeric, 1) as y
+      from data.skyway_spots s, fr
   ), pt as (
-    select b.id, b.slug, b.name, coalesce(b.short_name, b.name) as label,
-           round((60 + (b.lon - fr.lon0) * fr.kx)::numeric, 1) as x,
-           round((30 + (fr.lat1 - b.lat) * fr.ky)::numeric, 1) as y,
+    select b.id, b.slug, b.name, coalesce(b.short_name, b.name) as label, spot.x, spot.y,
            b.id = any(route) as on_route,
            b.id = focus as is_focus,
            b.id = internal.my_home() as is_home,
@@ -73,7 +80,8 @@ language sql stable as $$
                 when b.id = any(route) then 2 when b.id = internal.my_home() then 1 else 0 end as rank,
            (select count(*) from data.live_businesses lb where lb.building_id = b.id) as places,
            (select count(*) from data.skyway_links l where b.id in (l.a_id, l.b_id)) as links
-      from data.buildings b, fr
+      from data.buildings b
+      join spot on spot.id = b.id
   ), hops as (
     select route[i] as f, route[i + 1] as t
       from generate_subscripts(route, 1) i
@@ -84,10 +92,10 @@ language sql stable as $$
              'class', concat_ws(' ', 'sky',
                case when exists (select 1 from hops
                                   where (hops.f = l.a_id and hops.t = l.b_id)
-                                     or (hops.f = l.b_id and hops.t = l.a_id)) then 'on' end))), ''), '') as svg
+                                     or (hops.f = l.b_id and hops.t = l.a_id)) then 'on' end))), '' order by l.id), '') as svg
       from data.skyway_links l
-      join pt pa on pa.id = l.a_id
-      join pt pb on pb.id = l.b_id
+      join spot pa on pa.id = l.a_id
+      join spot pb on pb.id = l.b_id
   ), nodes as (
     select coalesce(string_agg(internal.tpl(
              '<a href="/buildings/{{slug}}" aria-label="{{name}}"><g class="{{class}}" transform="translate({{x}} {{y}})"><g class="mk">{{{marker}}}<text y="20">{{label}}</text></g></g></a>',

@@ -21,7 +21,7 @@ language sql stable as $$
 $$;
 
 -- A skyway from a building, in its Connects to list: the building it leads to, the
--- crossing and the walk.
+-- crossings on the way (internal.neighbours) and the walk.
 create or replace function internal.skyway_link_row(
   slug text, name text, crossing text, walk_seconds int
 ) returns text

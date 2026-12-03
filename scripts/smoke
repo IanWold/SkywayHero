@@ -23,6 +23,30 @@ check 404 /places/no-such-place
 check 303 /admin                       # members only: redirected to /login
 check 303 /admin/places/new
 
+has() {  # has <path> <text>: the page contains the text
+  local page; page="$(curl -sk "$BASE$1")"
+  if grep -qF -- "$2" <<<"$page"; then echo "ok   $1 has $2"; else echo "FAIL $1 is missing $2"; fail=1; fi
+}
+lacks() {  # lacks <path> <text>: the page doesn't contain the text
+  local page; page="$(curl -sk "$BASE$1")"
+  if grep -qF -- "$2" <<<"$page"; then echo "FAIL $1 has $2"; fail=1; else echo "ok   $1 lacks $2"; fi
+}
+
+# Junctions: City Hall and the Grain Exchange open onto the tunnel from the Federal
+# Courthouse to the Haaf garage. A route along it passes them without going in.
+# Sample data from before junctions has no such tunnel (CI's upgrade job starts
+# from the base branch's).
+if [ "$(curl -sk -o /dev/null -w '%{http_code}' "$BASE/buildings/federal-courthouse")" = 404 ]; then
+  echo "skip junctions: the sample data has no tunnel by City Hall"
+else
+  tunnel="/route?start=federal-courthouse&dest=jerry-haaf-memorial-garage"
+  has   /buildings/city-hall '<strong>Jerry Haaf Memorial Garage</strong>'   # in Connects to
+  has   "$tunnel" 'Cross the tunnel under 4th Ave S, then the tunnel under the alley to'
+  lacks "$tunnel" 'to <a href="/buildings/city-hall">'
+  lacks "$tunnel" 'to <a href="/buildings/grain-exchange">'
+  has   "/route?start=government-center&dest=jerry-haaf-memorial-garage" 'to <a href="/buildings/city-hall">'
+fi
+
 login="$(curl -sk -c "$jar" -H 'HX-Request: true' -X POST "$BASE/rpc/login" \
   --data-urlencode email=alice@example.com --data-urlencode password=skyway-demo \
   --data-urlencode next=/ -D - -o /dev/null)"
