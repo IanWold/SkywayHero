@@ -95,7 +95,7 @@ begin
                ' <button class="outline small" hx-post="/rpc/lunch_decide" hx-target="#plan" '
                'hx-vals=''{"code": "%s", "business_id": %s}'' hx-confirm="Pick %s for everyone?">Pick</button>',
                p.code, bid, internal.h(name)) else '' end),
-           '' order by ord) filter (where ord <= 15)
+           '' order by ord)
       into n_sugg, sugg
       from ranked;
   end if;
