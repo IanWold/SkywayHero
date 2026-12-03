@@ -17,7 +17,8 @@ begin
   select w.seconds into walk_s from internal.walk_times(internal.my_home()) w where w.node_id = bl.id;
 
   select string_agg(internal.skyway_link_row(
-                      slug => o.slug, name => o.name, crossing => n.crossings, walk_seconds => n.walk_seconds),
+                      from_slug => bl.slug, slug => o.slug, name => o.name, crossing => n.crossings,
+                      walk_seconds => n.walk_seconds, closed_until => n.closed_until),
                     '' order by o.name)
     into links
     from internal.neighbours(bl.id) n
@@ -41,6 +42,7 @@ begin
   <p class="text-light">{{address}}Skyway on level {{level}}</p>
   {{{description}}}
   <p class="hstack"><a class="button" href="{{route_href}}">Find route</a> {{{walk}}}</p>
+  <p><small><a href="{{suggest_href}}">Suggest an edit</a></small></p>
 </header>
 <section class="mb-6">
   <h2>Skyway hours {{{open_now}}}</h2>
@@ -63,6 +65,7 @@ $html$, jsonb_build_object(
                         then internal.tpl('<p>{{text}}</p>', jsonb_build_object('text', bl.description)) else '' end,
     'route_href', internal.route_href(bl.slug),
     'walk', internal.walk_badge(walk_s),
+    'suggest_href', internal.suggest_href(building => bl.slug),
     'open_now', case when internal.is_open(bl.id, now()) then internal.badge('Open now', 'success')
                      else internal.badge('Closed now', 'danger') end,
     'hours', internal.hours_table(bl.id),

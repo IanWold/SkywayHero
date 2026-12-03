@@ -5,9 +5,9 @@
 
 drop view if exists data.walk_edges;
 create view data.walk_edges with (security_invoker = true) as
-  select id as link_id, a_id as from_id, b_id as to_id, walk_seconds, crossing from data.skyway_links
+  select id as link_id, a_id as from_id, b_id as to_id, walk_seconds, crossing, closed_until from data.skyway_links
   union all
-  select id, b_id, a_id, walk_seconds, crossing from data.skyway_links;
+  select id, b_id, a_id, walk_seconds, crossing, closed_until from data.skyway_links;
 
 -- Every node of the skyway graph, buildings and junctions, and where it is. Data
 -- files find a link's ends here by slug (a junction's ends in -junction, and a

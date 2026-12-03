@@ -29,6 +29,7 @@ set client_min_messages = warning;
 \ir lib/mail.sql
 \ir lib/audit.sql
 \ir lib/telemetry.sql
+\ir lib/suggestions.sql
 
 -- HTML pieces shared by endpoints (schema internal)
 \ir components/layout.sql
@@ -40,6 +41,7 @@ set client_min_messages = warning;
 \ir components/reviews.sql
 \ir components/lunch.sql
 \ir components/account.sql
+\ir components/suggestions.sql
 
 -- Endpoints (schema api), one folder per resource:
 -- /rpc/<resource>_<action> is sql/api/<resource>/<action>.sql
@@ -79,6 +81,12 @@ set client_min_messages = warning;
 \ir api/review/save.sql
 \ir api/route/route.sql
 \ir api/stats/stats.sql
+\ir api/suggestion/apply.sql
+\ir api/suggestion/done.sql
+\ir api/suggestion/new.sql
+\ir api/suggestion/reject.sql
+\ir api/suggestion/save.sql
+\ir api/suggestion/suggestions.sql
 \ir api/support/support.sql
 
 -- Permissions and scheduled jobs

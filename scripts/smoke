@@ -20,8 +20,10 @@ for p in / /places "/places?q=pho" "/places?q=gaviidae" "/places?category=restau
   check 200 "$p"
 done
 check 404 /places/no-such-place
+check 404 "/suggest?place=no-such-place"
 check 303 /admin                       # members only: redirected to /login
 check 303 /admin/places/new
+check 303 /admin/suggestions
 
 has() {  # has <path> <text>: the page contains the text
   local page; page="$(curl -sk "$BASE$1")"
@@ -31,6 +33,11 @@ lacks() {  # lacks <path> <text>: the page doesn't contain the text
   local page; page="$(curl -sk "$BASE$1")"
   if grep -qF -- "$2" <<<"$page"; then echo "FAIL $1 has $2"; fail=1; else echo "ok   $1 lacks $2"; fi
 }
+
+# Suggest an edit: a link on places, buildings and each skyway; signed out, the form asks you to sign in.
+has /places/second-floor-pho 'href="/suggest?place=second-floor-pho"'
+has /buildings/ids-center 'href="/suggest?building=ids-center&amp;to_building=baker-center"'
+has "/suggest?place=second-floor-pho" 'Sign in to suggest an edit'
 
 # Junctions: City Hall and the Grain Exchange open onto the tunnel from the Federal
 # Courthouse to the Haaf garage. A route along it passes them without going in.
@@ -55,6 +62,10 @@ if grep -qi '^set-cookie: jwt=' <<<"$login"; then echo "ok   sign in as alice@ex
 check 200 /lunch/teamlunch -b "$jar"
 check 200 /admin -b "$jar"
 check 200 /admin/places/new -b "$jar"
+check 200 /admin/suggestions -b "$jar"
+check 200 "/suggest?place=second-floor-pho" -b "$jar"
+check 200 "/suggest?building=ids-center" -b "$jar"
+check 200 "/suggest?building=ids-center&to_building=baker-center" -b "$jar"
 check 200 "/rpc/lunch_body?code=teamlunch" -b "$jar" -H 'HX-Request: true'
 check 200 "/rpc/lunch_edit?code=teamlunch" -b "$jar" -H 'HX-Request: true'
 check 200 /reviews -b "$jar"

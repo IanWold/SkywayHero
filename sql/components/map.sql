@@ -55,6 +55,7 @@ $$;
 -- ordered node ids, junctions included) is highlighted, `focus` gets a ring, and
 -- the viewer's own building is a star. Each skyway is a line between its ends, so
 -- where a tunnel forks at a junction its lines meet there; a junction has no marker.
+-- A skyway that's closed is dotted.
 -- Each building is a group at its spot (.bldg) holding its marker and name in
 -- pixels (.mk). The most important come last, so they're drawn on top and named
 -- first when not every name fits: the building the page is about (or a route's
@@ -92,7 +93,8 @@ language sql stable set jit = off as $$
              'class', concat_ws(' ', 'sky',
                case when exists (select 1 from hops
                                   where (hops.f = l.a_id and hops.t = l.b_id)
-                                     or (hops.f = l.b_id and hops.t = l.a_id)) then 'on' end))), '' order by l.id), '') as svg
+                                     or (hops.f = l.b_id and hops.t = l.a_id)) then 'on' end,
+               case when internal.link_closed(l.closed_until, now()) then 'closed' end))), '' order by l.id), '') as svg
       from data.skyway_links l
       join spot pa on pa.id = l.a_id
       join spot pb on pb.id = l.b_id

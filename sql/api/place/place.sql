@@ -39,6 +39,7 @@ begin
   {{{description}}}
   {{{facts}}}
   <p class="hstack"><a class="button" href="{{route_href}}">Find route</a> {{{walk}}}{{{edit}}}</p>
+  <p><small><a href="{{suggest_href}}">Suggest an edit</a></small></p>
 </article>
 <section id="reviews">{{{reviews}}}</section>
 $html$, jsonb_build_object(
@@ -57,6 +58,7 @@ $html$, jsonb_build_object(
     'facts', case when facts <> '' then '<table class="mb-4"><tbody>' || facts || '</tbody></table>' else '' end,
     'route_href', internal.route_href(p.bslug),
     'walk', internal.walk_badge(walk_s),
+    'suggest_href', internal.suggest_href(place => p.slug),
     'edit', case when internal.is_admin()
                  then internal.tpl(' <a class="button outline" href="/admin/places/{{slug}}">Edit</a>', jsonb_build_object('slug', p.slug))
                  else '' end,

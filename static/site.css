@@ -255,6 +255,9 @@ figure[data-variant="avatar"][role="group"] > figure[data-variant="avatar"]:last
    collapses to the icon's height. Keep them square. */
 :is(button, a.button).icon { aspect-ratio: 1; }
 
+/* Suggest an edit: the day a closed skyway reopens is asked only once It's closed is picked. */
+form:not(:has([name="problem"][value="closed"]:checked)) .closed-until { display: none; }
+
 /* A lunch plan's details, edited in place: the title box keeps the title's size. */
 .plan-edit input[name="title"] { font-size: var(--text-3); font-weight: var(--font-semibold); }
 
@@ -323,6 +326,7 @@ svg.map line.sky {
   filter: drop-shadow(calc(2.5px / var(--z)) calc(2px / var(--z)) 0 rgb(from var(--blue) r g b / .8));
 }
 svg.map line.sky.on { stroke: var(--route); stroke-width: calc(10px / var(--z)); filter: none; }
+svg.map line.sky.closed { stroke-dasharray: calc(2px / var(--z)) calc(12px / var(--z)); } /* reported closed: dots, whatever the colours */
 svg.map:has(line.sky.on) line.sky:not(.on) { opacity: .3; filter: none; }
 svg.map:has(line.sky.on) .bldg:not(.on) { opacity: .4; }
 svg.map .bldg :is(circle, polygon) { fill: var(--card); stroke: var(--ink); stroke-width: 3; stroke-linejoin: round; }

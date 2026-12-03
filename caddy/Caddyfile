@@ -88,6 +88,8 @@
 	rewrite /admin /rpc/admin
 	rewrite /admin/places/new /rpc/business_edit
 	rewrite /admin/stats /rpc/stats
+	rewrite /admin/suggestions /rpc/suggestions
+	rewrite /suggest /rpc/suggestion_new
 
 	@place path_regexp place ^/places/([a-z0-9-]+)$
 	rewrite @place /rpc/place?slug={re.place.1}

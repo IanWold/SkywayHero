@@ -21,9 +21,10 @@ language sql stable as $$
 $$;
 
 -- A skyway from a building, in its Connects to list: the building it leads to, the
--- crossings on the way (internal.neighbours) and the walk.
+-- crossings on the way (internal.neighbours), the walk or when it reopens, and a
+-- link to report a problem with it.
 create or replace function internal.skyway_link_row(
-  slug text, name text, crossing text, walk_seconds int
+  from_slug text, slug text, name text, crossing text, walk_seconds int, closed_until date
 ) returns text
 language sql stable as $$
   select internal.tpl($html$
@@ -32,10 +33,16 @@ language sql stable as $$
     <a href="/buildings/{{slug}}"><strong>{{name}}</strong></a>
     <small class="text-light">{{crossing}}</small>
   </span>
-  {{{walk}}}
+  <span class="hstack gap-1">
+    {{{walk}}}
+    <a class="button ghost icon small" href="{{report_href}}" aria-label="Report a problem with the skyway to {{name}}">{{{flag}}}</a>
+  </span>
 </li>$html$, jsonb_build_object(
     'slug', slug,
     'name', name,
     'crossing', coalesce(crossing, 'Skyway'),
-    'walk', internal.badge(internal.fmt_walk(walk_seconds), 'secondary')))
+    'walk', case when closed_until is not null then internal.badge(internal.closed_label(closed_until), 'danger')
+                 else internal.badge(internal.fmt_walk(walk_seconds), 'secondary') end,
+    'report_href', internal.suggest_href(building => from_slug, to_building => slug),
+    'flag', internal.icon('flag')))
 $$;

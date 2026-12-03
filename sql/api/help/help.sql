@@ -14,7 +14,7 @@ language sql stable as $$
   <ul class="unstyled rows">
     <li><strong>The map</strong><p class="mt-1">Drag the map to move it, and scroll or pinch to zoom; the + and − buttons at the bottom right zoom too. Your building is the star. Click or tap a building to see its skyway hours, the skyways it connects to and the places inside.</p></li>
     <li><strong>Search and Discover</strong><p class="mt-1">Search for a dish, a kind of store or a building. Click into the empty search box to browse restaurants, cafes, landmarks, shops, services and hotels.</p></li>
-    <li><strong>Routes</strong><p class="mt-1">Use Find route on any building, place or search result, or the arrow beside the search box. When you're signed in, routes start from your building. A route goes through buildings that are open now when it can, and marks any building on the way that's closed.</p></li>
+    <li><strong>Routes</strong><p class="mt-1">Use Find route on any building, place or search result, or the arrow beside the search box. When you're signed in, routes start from your building. A route goes through buildings that are open now when it can, and marks any building on the way that's closed. It never uses a skyway that's closed for repairs.</p></li>
     <li><strong>Group lunch</strong><p class="mt-1">Start a plan and send the link to your coworkers. SkywayHero suggests places that are a fair walk for everyone; vote, pick a place and go.</p></li>
     <li><strong>Your account</strong><p class="mt-1">Set your building in <a href="/account">My account</a>, so walking times and lunch suggestions start from there.</p></li>
   </ul>
@@ -24,7 +24,8 @@ language sql stable as $$
   <h2>Questions</h2>
   <details><summary>Is the skyway always open?</summary><p>No. Each building opens its part of the skyway on its own hours, usually longest on weekdays and shorter or not at all at weekends. A building's page lists its hours, and routes go around buildings that are closed now when they can.</p></details>
   <details><summary>Do I need an account?</summary><p>Not to look around, search or find a route. You need one to rate places, plan a lunch with coworkers, and have routes and walking times start from your building.</p></details>
-  <details><summary>Why can't I find a place I know?</summary><p>The map and the places in this version are samples while the real ones are added. If something is missing or wrong, <a href="/support">let me know</a>.</p></details>
+  <details><summary>Why can't I find a place I know?</summary><p>The map and the places in this version are samples while the real ones are added. If something is missing, <a href="/support">let me know</a>.</p></details>
+  <details><summary>Something's wrong. How do I tell you?</summary><p>Use Suggest an edit on a place or a building, or the flag beside a skyway or a review, and an admin will put it right. You need to be signed in.</p></details>
 </section>
 
 <section>

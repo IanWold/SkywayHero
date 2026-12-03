@@ -9,6 +9,8 @@
 //   npm test                                   # against https://localhost
 //   BASE=http://localhost:8081 npm test        # e.g. the Railway simulation (tests/railway-sim)
 //   SCREENSHOTS=shots npm test                 # also save full-page screenshots to ./shots
+//
+// It also closes a skyway through Suggest an edit and opens it again.
 import { chromium } from 'playwright';
 import { mkdirSync } from 'node:fs';
 
@@ -124,6 +126,31 @@ try {
   await bob.click('form[hx-post="/rpc/review_save"] button[type=submit]');
   await bob.waitForSelector('text=Update review');
   ok('review saved');
+
+  // Bob reports a skyway closed and Alice, an admin, applies it from the queue: routes go
+  // around it until Bob reports it open again and Alice applies that too
+  const route = `${BASE}/route?start=ids-center&dest=medical-arts`;
+  const routeSummary = async () => { await bob.goto(route); return (await bob.textContent('main h2 small')).trim(); };
+  async function reportSkyway(problem) {
+    await bob.goto(`${BASE}/buildings/ids-center`);
+    await bob.click('a[aria-label="Report a problem with the skyway to Medical Arts Building"]');
+    await bob.check(`input[name=problem][value=${problem}]`);
+    if (problem === 'closed') await bob.fill('input[name=closed_until]', '2099-01-01');  // shown once It's closed is picked
+    await bob.click('#suggest button[type=submit]');
+    await bob.waitForSelector('#suggest h1:text("Thanks!")');
+    await alice.goto(`${BASE}/admin/suggestions`);
+    alice.once('dialog', d => d.accept());
+    await alice.click('#suggestions li:has-text("Medical Arts") button[hx-post="/rpc/suggestion_apply"]');
+    await alice.waitForSelector('.toast');
+  }
+  const direct = await routeSummary();
+  await reportSkyway('closed');
+  if (await routeSummary() === direct) throw new Error('the route still uses the closed skyway');
+  ok('skyway reported closed and applied: the route goes around it');
+  await shot(alice, 'suggestions');
+  await reportSkyway('reopened');
+  if (await routeSummary() !== direct) throw new Error('the route doesn\'t use the reopened skyway');
+  ok('skyway reported open again and applied:', direct);
 
   if (SHOTS) {
     for (const [path, name] of [['/', 'home'], ['/places?category=restaurants', 'restaurants'], ['/buildings/ids-center', 'building'],

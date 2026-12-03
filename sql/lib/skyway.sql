@@ -84,10 +84,24 @@ language sql stable as $$
               and (at_time at time zone 'America/Chicago')::time <  bh.closes)
 $$;
 
+-- Is a skyway closed on this day? closed_until is the day it reopens.
+create or replace function internal.link_closed(closed_until date, at_time timestamptz) returns boolean
+language sql stable as $$
+  select coalesce(closed_until > (at_time at time zone 'America/Chicago')::date, false)
+$$;
+
+-- A closed skyway's badge: until when, if anyone knows.
+create or replace function internal.closed_label(closed_until date) returns text
+language sql stable as $$
+  select case when closed_until = 'infinity' then 'Closed'
+              else 'Closed until ' || to_char(closed_until, 'Mon FMDD') end
+$$;
+
 -- Dijkstra from one building to every reachable node: buildings and junctions,
 -- which callers tell apart by joining the one they want. The graph is small (a few
 -- hundred nodes at most), so plain arrays indexed by node id are fast enough and
 -- need no temp tables, which read-only transactions and replicas don't allow.
+-- Skyways closed then (or now, with no time) are never used.
 create or replace function internal.walk_times(
   start_id  bigint,
   at_time   timestamptz default null   -- skip buildings closed at this time
@@ -120,6 +134,7 @@ begin
       select w.to_id::int as v, w.link_id as l, w.walk_seconds as s
         from data.walk_edges w
        where w.from_id = u
+         and not internal.link_closed(w.closed_until, coalesce(at_time, now()))
          and internal.is_open(w.to_id, at_time)
     loop
       if dist[e.v] is null or dist[u] + e.s < dist[e.v] then
@@ -140,26 +155,30 @@ end $$;
 
 -- The buildings a building connects to: one skyway or tunnel away, through any
 -- junctions but never through another building. Each comes once, with its shortest
--- walk (the first by crossings when two tie) and the crossings on the way, in order
--- and each named once (null when none has a name).
+-- walk (the first by crossings when two tie), the crossings on the way, in order
+-- and each named once (null when none has a name), and its links. A walk with a
+-- closed skyway on it is still listed, with the day the last of them reopens.
 create or replace function internal.neighbours(b bigint)
-returns table (building_id bigint, crossings text, walk_seconds int)
+returns table (building_id bigint, crossings text, walk_seconds int, link_ids bigint[], closed_until date)
 language sql stable as $$
   with recursive walk as (
     select e.to_id as node_id, e.walk_seconds as seconds, array[b, e.to_id] as visited,
-           array_remove(array[e.crossing], null) as crossings
+           array_remove(array[e.crossing], null) as crossings, array[e.link_id] as link_ids
       from data.walk_edges e
      where e.from_id = b
     union all
     select e.to_id, w.seconds + e.walk_seconds, w.visited || e.to_id,
            case when e.crossing is null or e.crossing = w.crossings[cardinality(w.crossings)] then w.crossings
-                else w.crossings || e.crossing end
+                else w.crossings || e.crossing end,
+           w.link_ids || e.link_id
       from walk w
       join data.junctions j on j.id = w.node_id
       join data.walk_edges e on e.from_id = w.node_id
      where e.to_id <> all (w.visited)
   )
-  select distinct on (w.node_id) w.node_id, nullif(array_to_string(w.crossings, ', then '), ''), w.seconds
+  select distinct on (w.node_id) w.node_id, nullif(array_to_string(w.crossings, ', then '), ''), w.seconds, w.link_ids,
+         (select max(l.closed_until) from data.skyway_links l
+           where l.id = any (w.link_ids) and internal.link_closed(l.closed_until, now()))
     from walk w
     join data.buildings bl on bl.id = w.node_id
    order by w.node_id, w.seconds, w.crossings

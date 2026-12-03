@@ -13,15 +13,20 @@ language sql stable as $$
     from generate_series(1, 5) n
 $$;
 
--- A review in a place's list: who wrote it, their stars, when, and what they said.
-create or replace function internal.review_row(author text, rating smallint, updated_at timestamptz, body text)
+-- A review in a place's list: who wrote it, their stars, when, and what they said,
+-- with a link to report it when it isn't yours.
+create or replace function internal.review_row(id bigint, author text, rating smallint, updated_at timestamptz,
+                                               body text, reportable boolean)
 returns text
 language sql stable as $$
   select internal.tpl($html$
 <li>
-  <div class="hstack gap-2">
-    {{{avatar}}}<strong>{{author}}</strong> {{{stars}}}
-    <small class="text-light"><time datetime="{{date}}">{{shown_date}}</time></small>
+  <div class="hstack justify-between">
+    <span class="hstack gap-2">
+      {{{avatar}}}<strong>{{author}}</strong> {{{stars}}}
+      <small class="text-light"><time datetime="{{date}}">{{shown_date}}</time></small>
+    </span>
+    {{{report}}}
   </div>{{{body}}}
 </li>$html$, jsonb_build_object(
     'avatar', internal.avatar(author),
@@ -29,6 +34,9 @@ language sql stable as $$
     'stars', internal.stars(rating),
     'date', to_char(updated_at, 'YYYY-MM-DD'),
     'shown_date', to_char(updated_at at time zone 'America/Chicago', 'Mon FMDD, YYYY'),
+    'report', case when reportable then internal.tpl(
+      '<a class="button ghost icon small" href="{{href}}" aria-label="Report {{author}}''s review">{{{flag}}}</a>',
+      jsonb_build_object('href', internal.suggest_href(review => id), 'author', author, 'flag', internal.icon('flag'))) else '' end,
     'body', case when body is not null then internal.tpl('<p class="mt-2">{{body}}</p>', jsonb_build_object('body', body)) else '' end))
 $$;
 
@@ -90,7 +98,9 @@ begin
   select * into mine from data.live_reviews r where r.business_id = bid and r.user_id = me;
 
   select count(*)::int,
-         string_agg(internal.review_row(u.display_name, r.rating, r.updated_at, r.body), '' order by r.updated_at desc)
+         string_agg(internal.review_row(id => r.id, author => u.display_name, rating => r.rating, updated_at => r.updated_at,
+                                        body => r.body, reportable => r.user_id is distinct from me),
+                    '' order by r.updated_at desc)
     into n, items
     from data.live_reviews r
     join data.users u on u.id = r.user_id

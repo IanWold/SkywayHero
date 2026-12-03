@@ -68,6 +68,16 @@ language sql immutable as $$
   select case when next = '/' or next ~ '^/[^/\\]' then next else '/' end
 $$;
 
+-- The Suggest an edit form for a place, a building, the skyway from one building to
+-- another, or a review.
+create or replace function internal.suggest_href(place text default null, building text default null, to_building text default null, review bigint default null) returns text
+language sql immutable as $$
+  select '/suggest?' || concat_ws('&', 'place=' || nullif(internal.urlencode(place), ''),
+                                       'building=' || nullif(internal.urlencode(building), ''),
+                                       'to_building=' || nullif(internal.urlencode(to_building), ''),
+                                       'review=' || review)
+$$;
+
 create or replace function internal.safe_url(u text) returns text
 language sql immutable as $$
   select case when u ~* '^https?://[^\s"<>]+$' then u end
@@ -116,6 +126,7 @@ language sql stable as $$
         when 'edit'        then '<path d="M21.17 6.81a1 1 0 0 0-3.99-3.99L3.84 16.17a2 2 0 0 0-.5.83l-1.32 4.35a.5.5 0 0 0 .62.62l4.35-1.32a2 2 0 0 0 .83-.5z"/><path d="m15 5 4 4"/>'
         when 'zoom-in'     then '<path d="M12 5v14M5 12h14"/>'
         when 'zoom-out'    then '<path d="M5 12h14"/>'
+        when 'flag'        then '<path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1zM4 22v-7"/>'
         when 'restaurants' then '<path d="M6 3v5a2 2 0 0 0 4 0V3M8 10v11M17 21V3c-2 1.5-3 4-3 7v3h3"/>'
         when 'cafes'       then '<path d="M4 9h12v5a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5z"/><path d="M16 11h1.5a2.5 2.5 0 0 1 0 5H16M8 3v3M12 3v3"/>'
         when 'landmarks'   then '<path d="m3 9 9-5 9 5z"/><path d="M6 12v6M10 12v6M14 12v6M18 12v6M3 21h18"/>'

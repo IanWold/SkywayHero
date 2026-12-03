@@ -23,9 +23,19 @@ grant update (display_name, home_building_id) on data.users to web_user;
 
 grant select on data.reviews, data.live_reviews to web_anon, web_user;
 
+-- deleted_at: admins remove a reported review (sql/api/suggestion/apply.sql).
 grant insert (business_id, user_id, rating, body),
-      update (rating, body, updated_at)
+      update (rating, body, updated_at, deleted_at)
    on data.reviews to web_user;
+
+-- Suggested edits: you send them; admins read them, close and reopen skyways, and
+-- resolve them (sql/api/suggestion/).
+grant select,
+      insert (user_id, business_id, building_id, to_building_id, review_id, problem, closed_until, note),
+      update (status, resolved_by, resolved_at)
+   on data.suggestions to web_user;
+
+grant update (closed_until) on data.skyway_links to web_user;
 
 grant select on data.lunch_plans, data.lunch_participants, data.lunch_votes,
                 data.lunch_invites, data.events
@@ -48,7 +58,8 @@ begin
          'account_save', 'review_save', 'review_delete', 'lunch_body',
          'lunch_create', 'lunch_join', 'lunch_leave', 'lunch_set_start', 'lunch_vote',
          'lunch_edit', 'lunch_decide', 'lunch_reopen', 'lunch_cancel', 'lunch_update', 'lunch_invite',
-         'business_edit', 'business_save', 'business_close', 'stats', 'admin'])
+         'business_edit', 'business_save', 'business_close', 'stats', 'admin',
+         'suggestion_save', 'suggestions', 'suggestion_apply', 'suggestion_reject', 'suggestion_done'])
   loop
     execute format('revoke execute on function %s from web_anon', f);
   end loop;

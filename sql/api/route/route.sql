@@ -2,7 +2,7 @@
 -- over the map with the route drawn on it. From defaults to your building; with no
 -- start, the destination is picked out on the map. The walk goes through buildings
 -- that are open now when it can; when it can't, it's the shortest walk, with the
--- closed buildings marked.
+-- closed buildings marked. It never uses a skyway that's closed.
 
 create or replace function api.route(start text default '', dest text default '')
 returns api."text/html"
@@ -31,8 +31,10 @@ begin
         r := internal.route_steps(a.id, b.id, open_only => false);
       end if;
       if r.html is null then
-        result := internal.tpl('<p class="text-light">No skyway route from {{from}} to {{to}}.</p>',
-                               jsonb_build_object('from', a.name, 'to', b.name));
+        result := internal.tpl('<p class="text-light">No skyway route from {{from}} to {{to}}.{{closed}}</p>',
+                               jsonb_build_object('from', a.name, 'to', b.name,
+                                 'closed', case when exists (select 1 from data.skyway_links l where internal.link_closed(l.closed_until, now()))
+                                                then ' Some skyways are closed right now.' end));
       else
         result := r.html;
         ids := r.ids;
