@@ -47,9 +47,8 @@ $$;
 -- (a few hundred nodes at most), so plain arrays are fast enough and need no
 -- temp tables, which read-only transactions and replicas don't allow.
 create or replace function internal.walk_times(
-  start_id        bigint,
-  at_time         timestamptz default null,   -- skip buildings closed at this time
-  step_free_only  boolean default false       -- skip links with stairs
+  start_id  bigint,
+  at_time   timestamptz default null   -- skip buildings closed at this time
 ) returns table (building_id bigint, seconds int, prev_id bigint, link_id bigint)
 language plpgsql stable as $$
 declare
@@ -79,7 +78,6 @@ begin
       select w.to_id::int as v, w.link_id as l, w.walk_seconds as s
         from data.walk_edges w
        where w.from_id = u
-         and (w.step_free or not step_free_only)
          and internal.is_open(w.to_id, at_time)
     loop
       if dist[e.v] is null or dist[u] + e.s < dist[e.v] then
@@ -101,14 +99,13 @@ end $$;
 -- The shortest path as ordered steps: step 1 is the start (no link), each later
 -- step is the building reached and the link used to get there.
 create or replace function internal.walk_path(
-  from_id         bigint,
-  to_id           bigint,
-  at_time         timestamptz default null,
-  step_free_only  boolean default false
+  from_id  bigint,
+  to_id    bigint,
+  at_time  timestamptz default null
 ) returns table (step int, building_id bigint, link_id bigint, seconds int)
 language sql stable as $$
   with recursive t as (
-    select * from internal.walk_times(from_id, at_time, step_free_only)
+    select * from internal.walk_times(from_id, at_time)
   ), path as (
     select t.building_id, t.prev_id, t.link_id, t.seconds, 0 as depth
       from t where t.building_id = to_id

@@ -1,16 +1,16 @@
 -- GET /route?start=<building>&dest=<building>  The shortest indoor walk, in a panel
 -- over the map with the route drawn on it. From defaults to your building; with no
--- start, the destination is picked out on the map.
+-- start, the destination is picked out on the map. The walk goes through buildings
+-- that are open now when it can; when it can't, it's the shortest walk, with the
+-- closed buildings marked.
 
-create or replace function api.route(start text default '', dest text default '',
-                                     step_free text default '', open_now text default '')
+create or replace function api.route(start text default '', dest text default '')
 returns api."text/html"
 language plpgsql stable as $$
 declare
   a       data.buildings;
   b       data.buildings;
   r       record;
-  at_time timestamptz := case when open_now <> '' then now() end;
   result  text := '';
   ids     bigint[] := '{}';
 begin
@@ -26,13 +26,13 @@ begin
       result := internal.tpl('<p class="text-light">You''re already in {{building}}.</p>', jsonb_build_object('building', a.name));
       ids := array[a.id];
     else
-      r := internal.route_steps(a.id, b.id, at_time, step_free <> '');
+      r := internal.route_steps(a.id, b.id, open_only => true);
       if r.html is null then
-        result := internal.tpl('<p class="text-light">No skyway route from {{from}} to {{to}}{{options}}.</p>', jsonb_build_object(
-          'from', a.name, 'to', b.name,
-          'options', concat_ws(' ', '',
-                       case when step_free <> '' then 'without stairs' end,
-                       case when at_time is not null then 'through buildings open now' end)));
+        r := internal.route_steps(a.id, b.id, open_only => false);
+      end if;
+      if r.html is null then
+        result := internal.tpl('<p class="text-light">No skyway route from {{from}} to {{to}}.</p>',
+                               jsonb_build_object('from', a.name, 'to', b.name));
       else
         result := r.html;
         ids := r.ids;
@@ -47,7 +47,6 @@ begin
 <form class="route-form mb-6" action="/route" method="get">
   <label>From <select name="start" required>{{{starts}}}</select></label>
   <label>To <select name="dest" required>{{{dests}}}</select></label>
-  <div class="hstack gap-4"><label><input type="checkbox" name="step_free" value="1"{{{step_free}}}> Step-free only</label><label><input type="checkbox" name="open_now" value="1"{{{open_now}}}> Only buildings open now</label></div>
   <button type="submit">Find route</button>
 </form>
 {{{result}}}
@@ -56,8 +55,6 @@ $html$, jsonb_build_object(
     'starts', internal.building_slug_options(start, case when a.id is null and b.id is not null
                                                          then 'Choose the building you''re in' else 'Choose a building' end),
     'dests', internal.building_slug_options(dest, 'Choose a building'),
-    'step_free', case when step_free <> '' then ' checked' else '' end,
-    'open_now', case when open_now <> '' then ' checked' else '' end,
     'result', result)),
     main_class => 'panel with-map', map => internal.map_svg(ids, coalesce(a.id, b.id)));
 end $$;

@@ -200,8 +200,7 @@ ot-dropdown button[role="menuitem"] { font-size: inherit; font-weight: inherit; 
 /* The route form: From and To beside their menus, then the options on one line. */
 .route-form { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--space-3); align-items: center; }
 .route-form > label:has(select) { display: contents; }
-.route-form > :is(div, button) { grid-column: 1 / -1; justify-self: start; }
-.route-form .hstack { flex-wrap: wrap; row-gap: var(--space-1); }
+.route-form > button { grid-column: 1 / -1; justify-self: start; }
 
 /* Search results drop down from the search box, over the map, and scroll on their own. The
    category and sort menus and a close button sit at the top. */

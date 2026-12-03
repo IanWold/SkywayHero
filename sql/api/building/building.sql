@@ -17,8 +17,7 @@ begin
   select w.seconds into walk_s from internal.walk_times(internal.my_home()) w where w.building_id = bl.id;
 
   select string_agg(internal.skyway_link_row(
-                      slug => o.slug, name => o.name, crossing => l.crossing, walk_seconds => w.walk_seconds,
-                      step_free => w.step_free, verified => l.verified),
+                      slug => o.slug, name => o.name, crossing => l.crossing, walk_seconds => w.walk_seconds),
                     '' order by o.name)
     into links
     from data.walk_edges w

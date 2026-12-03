@@ -21,9 +21,9 @@ language sql stable as $$
 $$;
 
 -- A skyway from a building, in its Connects to list: the building it leads to, the
--- crossing, the walk, and whether it has stairs or hasn't been checked yet.
+-- crossing and the walk.
 create or replace function internal.skyway_link_row(
-  slug text, name text, crossing text, walk_seconds int, step_free boolean, verified boolean
+  slug text, name text, crossing text, walk_seconds int
 ) returns text
 language sql stable as $$
   select internal.tpl($html$
@@ -32,12 +32,10 @@ language sql stable as $$
     <a href="/buildings/{{slug}}"><strong>{{name}}</strong></a>
     <small class="text-light">{{crossing}}</small>
   </span>
-  <span class="hstack gap-2">{{{walk}}}{{{stairs}}}{{{unverified}}}</span>
+  {{{walk}}}
 </li>$html$, jsonb_build_object(
     'slug', slug,
     'name', name,
     'crossing', coalesce(crossing, 'Skyway'),
-    'walk', internal.badge(internal.fmt_walk(walk_seconds), 'secondary'),
-    'stairs', case when not step_free then internal.badge('Stairs', 'warning') else '' end,
-    'unverified', case when not verified then '<span class="badge outline">Unverified</span>' else '' end))
+    'walk', internal.badge(internal.fmt_walk(walk_seconds), 'secondary')))
 $$;

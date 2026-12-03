@@ -4,6 +4,6 @@
 
 drop view if exists data.walk_edges;
 create view data.walk_edges with (security_invoker = true) as
-  select id as link_id, a_id as from_id, b_id as to_id, walk_seconds, step_free from data.skyway_links
+  select id as link_id, a_id as from_id, b_id as to_id, walk_seconds from data.skyway_links
   union all
-  select id, b_id, a_id, walk_seconds, step_free from data.skyway_links;
+  select id, b_id, a_id, walk_seconds from data.skyway_links;

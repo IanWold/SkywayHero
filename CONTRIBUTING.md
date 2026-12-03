@@ -19,7 +19,7 @@ The backlog is the repository's GitHub issues. Each feature issue has a "Keep it
 | Accounts | bcrypt + JWT in an HttpOnly cookie, signed in SQL | `sql/api/auth/`, `sql/lib/auth.sql` |
 | Permissions | Roles, column grants, row-level security | `sql/security/` |
 | Place search | Generated `tsvector` + GIN, prefix matching, updates as you type; buildings too; six kinds of places (`internal.kinds()`) for Discover | `sql/components/places.sql`, `sql/lib/search.sql` |
-| Walking routes | Dijkstra over skyway links, respects building hours and stairs | `sql/lib/skyway.sql` |
+| Walking routes | Dijkstra over skyway links, through buildings open now when it can, marking closed ones when it can't | `sql/lib/skyway.sql`, `sql/api/route/route.sql` |
 | Skyway map | SVG drawn by SQL from building and street coordinates; panned and zoomed in the browser by Panzoom, with markers and names kept the same size on screen and only the names that fit at that zoom shown | `sql/components/map.sql`, `static/app.js`, `static/site.css` |
 | Page layout | Oat (a small CSS and JS library) styles plain HTML, and its variables at the top of `site.css` give it the Lunch Club look (a neo-brutalist risograph zine, in light and dark); the map fills the window on map pages, with panels over it | `sql/components/layout.sql`, `static/site.css` |
 | Reviews | Row-level security; soft delete; ratings read model refreshed by pg_cron | `sql/api/review/`, `sql/components/reviews.sql` |
@@ -233,4 +233,4 @@ What a push looks like: Railway rebuilds only the services whose watch paths cha
 
 ## Sample data
 
-`sql/seed/sample.sql` is development data. The buildings are real downtown buildings, but **their coordinates come from an approximate street grid and the skyway links are a sketch** (all marked unverified). The streets are drawn on the same grid. Skyway hours are invented. The two landmarks (the Crystal Court and the City Hall rotunda) are real; **the businesses and people are fictional.** Replace them with surveyed data before trusting a route.
+`sql/seed/sample.sql` is development data. The buildings are real downtown buildings, but **their coordinates come from an approximate street grid and the skyway links are a sketch**. The streets are drawn on the same grid. Skyway hours are invented. The two landmarks (the Crystal Court and the City Hall rotunda) are real; **the businesses and people are fictional.** Replace them with surveyed data before trusting a route.

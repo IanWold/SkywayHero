@@ -3,8 +3,8 @@
 --
 -- Buildings: real downtown Minneapolis buildings, placed on an approximate
 -- street grid (coordinates are not surveyed). Skyway links: a sketch of
--- neighbouring blocks, all marked unverified. Replace both with surveyed data
--- before relying on routes. Businesses and people: fictional.
+-- neighbouring blocks. Replace both with surveyed data before relying on
+-- routes. Businesses and people: fictional.
 --
 -- Demo accounts (password: skyway-demo): alice@example.com (admin),
 -- bob@example.com, carol@example.com, dave@example.com.
@@ -58,10 +58,10 @@ select b.id, d.dow, h.opens, h.closes
     where r.kind = k.kind and d.dow between r.from_dow and r.to_dow
   ) h;
 
-create function pg_temp.link(a text, b text, crossing text, step_free boolean default true) returns void
+create function pg_temp.link(a text, b text, crossing text) returns void
 language sql as $$
-  insert into data.skyway_links (a_id, b_id, crossing, step_free)
-  select x.id, y.id, crossing, step_free
+  insert into data.skyway_links (a_id, b_id, crossing)
+  select x.id, y.id, crossing
     from data.buildings x, data.buildings y
    where x.slug = a and y.slug = b
 $$;
@@ -80,7 +80,7 @@ select pg_temp.link('daytons-project',    'us-bancorp-center',  'over S 8th St')
 select pg_temp.link('ids-center',         'medical-arts',       'over S 8th St');
 select pg_temp.link('us-bancorp-center',  'medical-arts',       'over Nicollet Mall');
 select pg_temp.link('rand-tower',         'wells-fargo-center', 'over S 6th St');
-select pg_temp.link('rand-tower',         'pillsbury-center',   'over 2nd Ave S', false);
+select pg_temp.link('rand-tower',         'pillsbury-center',   'over 2nd Ave S');
 select pg_temp.link('pillsbury-center',   'capella-tower',      'over S 6th St');
 select pg_temp.link('pillsbury-center',   'government-center',  'over 3rd Ave S');
 select pg_temp.link('government-center',  'city-hall',          'the tunnel under S 5th St');
