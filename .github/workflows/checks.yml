@@ -39,11 +39,15 @@ jobs:
           cache: npm
           cache-dependency-path: tests/browser/package-lock.json
 
+      # The runner image already has the libraries Chromium needs; --with-deps would
+      # only upgrade them and add fonts the tests don't use, through apt, which has
+      # taken minutes when Ubuntu's mirror is slow. If a library goes missing, Chromium
+      # fails to launch and names it: add `npx playwright install-deps chromium` back.
       - name: Browser tests
         working-directory: tests/browser
         run: |
           npm ci
-          npx playwright install --with-deps chromium
+          npx playwright install chromium
           npm test
 
       - name: Logs
