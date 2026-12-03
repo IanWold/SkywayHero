@@ -13,7 +13,7 @@ Read these first:
 - **Follow the product principles** (CONTRIBUTING.md): as simple as possible, and low-touch. Build the smallest version of a feature; don't add options, settings or extra screens an issue didn't ask for.
 - **Table changes only through a new migration:** `scripts/new-migration <description>`, then `scripts/apply`. Never edit a migration that has run anywhere; `scripts/migrate.sh` refuses.
 - **Everything else is re-created code:** add every new SQL file to `sql/code.sql`, keeping its order (views, `lib/`, `components/`, `api/`, `security/`, `jobs/`). New endpoints follow the file naming rule in CONTRIBUTING.md.
-- **Escape all user text** with `internal.h()` before it goes into HTML.
+- **Make markup with templates** (`internal.tpl()`, see CONTRIBUTING.md): `{{name}}` escapes the value, and `{{{name}}}` is only for markup another template made.
 - **Markdown:** one line per paragraph or list item; no line breaks inside paragraphs.
 - **The repository is public:** never commit `.env`, secrets, personal details or links to private documents.
 

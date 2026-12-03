@@ -10,12 +10,14 @@ declare
 begin
   select string_agg(case
            when s.step = 1 then
-             format('<li><strong>Start in <a href="/buildings/%s">%s</a></strong></li>',
-                    s.slug, internal.h(s.name))
+             internal.tpl('<li><strong>Start in <a href="/buildings/{{slug}}">{{name}}</a></strong></li>',
+                          jsonb_build_object('slug', s.slug, 'name', s.name))
            else
-             format('<li>Cross %s to <a href="/buildings/%s">%s</a> <span class="badge" data-variant="secondary">%s</span>%s</li>',
-                    internal.h(coalesce(s.crossing, 'the skyway')), s.slug, internal.h(s.name),
-                    internal.fmt_walk(s.leg), case when not s.step_free then ' <span class="badge" data-variant="warning">Stairs</span>' else '' end)
+             internal.tpl('<li>Cross {{crossing}} to <a href="/buildings/{{slug}}">{{name}}</a> {{{walk}}}{{{stairs}}}</li>',
+                          jsonb_build_object(
+                            'crossing', coalesce(s.crossing, 'the skyway'), 'slug', s.slug, 'name', s.name,
+                            'walk', internal.badge(internal.fmt_walk(s.leg), 'secondary'),
+                            'stairs', case when not s.step_free then ' ' || internal.badge('Stairs', 'warning') else '' end))
            end, '' order by s.step),
          array_agg(s.building_id order by s.step),
          max(s.seconds),
@@ -29,10 +31,11 @@ begin
             left join data.skyway_links l on l.id = p.link_id) s;
 
   if html is not null then
-    html := format('<section>
-  <h2>Route <small class="text-light">About %s · %s %s</small></h2>
-  <ol>%s</ol>
-</section>',
-                   internal.fmt_walk(greatest(total, 1)), hops, case when hops = 1 then 'skyway' else 'skyways' end, html);
+    html := internal.tpl($html$<section>
+  <h2>Route <small class="text-light">About {{walk}} · {{hops}} {{skyways}}</small></h2>
+  <ol>{{{steps}}}</ol>
+</section>$html$, jsonb_build_object(
+      'walk', internal.fmt_walk(greatest(total, 1)), 'hops', hops,
+      'skyways', internal.plural(hops, 'skyway', 'skyways'), 'steps', html));
   end if;
 end $$;

@@ -21,7 +21,7 @@ begin
   -- Tell everyone else. The outbox rows commit (or roll back) with the decision.
   perform internal.queue_mail(u.email, 'Lunch is at ' || place,
             internal.email_html(p.title || ': ' || place,
-              format('<p>%s, %s.</p>', internal.h(internal.fmt_when(p.lunch_at)), internal.h(place)),
+              internal.tpl('<p>{{when}}, {{place}}.</p>', jsonb_build_object('when', internal.fmt_when(p.lunch_at), 'place', place)),
               'See your route', origin || '/lunch/' || p.code))
      from data.lunch_participants lp
      join data.users u on u.id = lp.user_id

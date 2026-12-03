@@ -2,21 +2,22 @@
 
 create or replace function internal.email_html(heading text, body_html text, button_label text, button_url text)
 returns text
-language sql immutable as $$
+language sql stable as $$
   -- The Lunch Club look (static/site.css) in inline styles, since mail clients ignore style sheets
   -- and web fonts: cream paper, the name as a yellow sticker and a pink button, both with hard
   -- shadows. Without Archivo Black it falls back to Arial Black; without box-shadow, flat.
-  select format($html$<div style="font-family:'Space Grotesk',system-ui,sans-serif;max-width:520px;margin:auto;padding:24px;background:#fff6e3;border-radius:14px;color:#141414">
+  select internal.tpl($html$<div style="font-family:'Space Grotesk',system-ui,sans-serif;max-width:520px;margin:auto;padding:24px;background:#fff6e3;border-radius:14px;color:#141414">
   <p style="margin:0 0 20px"><span style="display:inline-block;padding:4px 12px;background:#ffe14d;color:#141414;border:2px solid #141414;box-shadow:3px 3px 0 #141414;font-family:'Archivo Black','Arial Black',Arial,sans-serif;font-weight:900">SkywayHero</span></p>
-  <h1 style="font-family:'Archivo Black','Arial Black',Arial,sans-serif;font-weight:900;font-size:22px;margin:0 0 12px">%s</h1>
-  %s
-  <p style="margin:24px 0"><a href="%s" style="display:inline-block;background:#c8137a;color:#fff;padding:10px 16px;border:2px solid #141414;border-radius:8px;box-shadow:2px 2px 0 #141414;font-weight:700;text-decoration:none">%s</a></p>
+  <h1 style="font-family:'Archivo Black','Arial Black',Arial,sans-serif;font-weight:900;font-size:22px;margin:0 0 12px">{{heading}}</h1>
+  {{{body_html}}}
+  <p style="margin:24px 0"><a href="{{button_url}}" style="display:inline-block;background:#c8137a;color:#fff;padding:10px 16px;border:2px solid #141414;border-radius:8px;box-shadow:2px 2px 0 #141414;font-weight:700;text-decoration:none">{{button_label}}</a></p>
   <p style="color:#51473a;font-size:13px">You're getting this because someone used this address on SkywayHero.</p>
-</div>$html$, internal.h(heading), body_html, internal.h(button_url), internal.h(button_label))
+</div>$html$, jsonb_build_object(
+    'heading', heading, 'body_html', body_html, 'button_url', button_url, 'button_label', button_label))
 $$;
 
 -- Queue a message. Callers are security definer (web roles have no rights on the
--- outbox) and must escape user data in `html` with internal.h().
+-- outbox) and must escape user data in `html`, as a template's {{name}} does.
 create or replace function internal.queue_mail(to_email text, subject text, html text) returns void
 language sql security definer set search_path = '' as $$
   insert into data.outbox (to_email, subject, html) values (to_email, subject, html);

@@ -3,18 +3,27 @@
 -- A link to the route page with this building as To. Signed in with a building
 -- set, From is yours (the route page would pick it anyway; this way the link says
 -- so, and design/design-snapshot can tell a finished route from an empty form).
+-- A plain URL: a template's {{href}} escapes the &.
 create or replace function internal.route_href(dest text) returns text
 language sql stable as $$
-  select '/route?' || coalesce('start=' || (select bl.slug from data.buildings bl where bl.id = internal.my_home()) || '&amp;', '')
+  select '/route?' || coalesce('start=' || (select bl.slug from data.buildings bl where bl.id = internal.my_home()) || '&', '')
          || 'dest=' || dest
 $$;
 
 -- The walk from your building, as a badge.
 create or replace function internal.walk_badge(walk_s int) returns text
-language sql immutable as $$
+language sql stable as $$
   select case when walk_s is not null
-              then format('<span class="badge" data-variant="secondary">%s walk</span>',
-                          internal.fmt_walk(walk_s)) else '' end
+              then internal.badge(internal.fmt_walk(walk_s) || ' walk', 'secondary') else '' end
+$$;
+
+-- What a place is and where, under its name in lists: "Pho · $$ · IDS Center".
+create or replace function internal.place_details(category text, price smallint, building text) returns text
+language sql stable as $$
+  select internal.tpl('{{category}}{{price}} · {{building}}', jsonb_build_object(
+    'category', category,
+    'price', case when price is not null then ' · ' || internal.price_tag(price) else '' end,
+    'building', building))
 $$;
 
 -- A place in a list (ul.unstyled.rows.places): its name and details, the walk from
@@ -25,24 +34,62 @@ create or replace function internal.place_card(
   avg_rating numeric, reviews int, walk_s int, my_rating smallint, route text default null
 ) returns text
 language sql stable as $$
-  select format('<li><a href="/places/%s"><strong>%s</strong></a><small class="text-light">%s%s · %s</small>%s%s%s%s</li>',
-    slug, internal.h(name), internal.h(category),
-    case when price is not null then ' · ' || internal.price_tag(price) else '' end,
-    internal.h(building),
-    internal.walk_badge(walk_s),
-    internal.stars(avg_rating, reviews),
-    case when my_rating is not null then internal.my_stars(my_rating) else '' end,
-    case when route is not null
-         then format('<a class="button small outline" href="%s">Find route</a>', internal.route_href(route)) else '' end)
+  select internal.tpl($html$
+<li>
+  <a href="/places/{{slug}}"><strong>{{name}}</strong></a>
+  <small class="text-light">{{{details}}}</small>
+  {{{walk}}}{{{stars}}}{{{my_stars}}}{{{route_button}}}
+</li>$html$, jsonb_build_object(
+    'slug', slug,
+    'name', name,
+    'details', internal.place_details(category, price, building),
+    'walk', internal.walk_badge(walk_s),
+    'stars', internal.stars(avg_rating, reviews),
+    'my_stars', case when my_rating is not null then internal.my_stars(my_rating) else '' end,
+    'route_button', case when route is not null
+                         then internal.tpl('<a class="button small outline" href="{{href}}">Find route</a>',
+                                           jsonb_build_object('href', internal.route_href(route)))
+                         else '' end))
+$$;
+
+-- A building in search results (ul.places.with-route): its address and how many
+-- places it has, the walk from your building, and a Find route button.
+create or replace function internal.building_card(slug text, name text, address text, places int, walk_s int)
+returns text
+language sql stable as $$
+  select internal.tpl($html$
+<li>
+  <a href="/buildings/{{slug}}"><strong>{{name}}</strong></a>
+  <small class="text-light">{{address}}{{places}} {{places_word}}</small>
+  {{{walk}}}<a class="button small outline" href="{{route_href}}">Find route</a>
+</li>$html$, jsonb_build_object(
+    'slug', slug,
+    'name', name,
+    'address', coalesce(address || ' · ', ''),
+    'places', places,
+    'places_word', internal.plural(places, 'place', 'places'),
+    'walk', internal.walk_badge(walk_s),
+    'route_href', internal.route_href(slug)))
 $$;
 
 create or replace function internal.sort_options(selected text) returns text
 language sql stable as $$
-  select string_agg(format('<option value="%s"%s>%s</option>', v,
-                      case when v = coalesce(selected, '') then ' selected' else '' end, label), '' order by ord)
+  select string_agg(internal.option(v, label, v = coalesce(selected, '')), '' order by ord)
     from (values (1, '', 'Best match'), (2, 'rating', 'Highest rated'), (3, 'walk', 'Shortest walk'),
                  (4, 'name', 'Name')) o(ord, v, label)
    where v <> 'walk' or internal.my_home() is not null
+$$;
+
+-- A section of search results: Buildings or Places, how many, and the list items.
+create or replace function internal.results_section(heading text, n int, noun text, nouns text, items_html text)
+returns text
+language sql stable as $$
+  select internal.tpl($html$
+<section>
+  <h2>{{heading}} <small class="text-light">{{n}} {{noun}}</small></h2>
+  <ul class="unstyled rows places with-route">{{{items}}}</ul>
+</section>$html$, jsonb_build_object(
+    'heading', heading, 'n', n, 'noun', internal.plural(n, noun, nouns), 'items', items_html))
 $$;
 
 -- Search results: buildings (for a search by text, with no category chosen) and
@@ -86,9 +133,11 @@ begin
        and (cat is null or c.kind = cat or c.slug = cat)
   )
   select count(*)::int,
-         string_agg(internal.place_card(h.slug, h.name, h.cat, h.bname, h.price, h.avg_rating,
-                                        h.reviews, h.seconds, h.my_rating, h.bslug), '' order by h.ord)
-           filter (where h.ord <= 60)
+         string_agg(internal.place_card(
+                      slug => h.slug, name => h.name, category => h.cat, building => h.bname, price => h.price,
+                      avg_rating => h.avg_rating, reviews => h.reviews, walk_s => h.seconds,
+                      my_rating => h.my_rating, route => h.bslug),
+                    '' order by h.ord) filter (where h.ord <= 60)
     into n, items
     from hits h;
 
@@ -97,11 +146,8 @@ begin
       select w.building_id, w.seconds from internal.walk_times(home) w
     )
     select count(*)::int,
-           string_agg(format('<li><a href="/buildings/%s"><strong>%s</strong></a><small class="text-light">%s%s %s</small>%s'
-                             '<a class="button small outline" href="%s">Find route</a></li>',
-                             bl.slug, internal.h(bl.name),
-                             coalesce(internal.h(bl.address) || ' · ', ''), p.n, case when p.n = 1 then 'place' else 'places' end,
-                             internal.walk_badge(walk.seconds), internal.route_href(bl.slug)),
+           string_agg(internal.building_card(slug => bl.slug, name => bl.name, address => bl.address,
+                                             places => p.n, walk_s => walk.seconds),
                       '' order by case when sort = 'walk' then walk.seconds end nulls last, bl.name)
       into nb, bitems
       from data.buildings bl
@@ -112,11 +158,11 @@ begin
 
   if n = 0 and nb = 0 then
     if raw is null then
-      return format('<p class="text-light">No %s on the map yet.</p>',
-                    coalesce((select lower(k.label) from internal.kinds() k where k.slug = cat), 'places'));
+      return internal.tpl('<p class="text-light">No {{kind}} on the map yet.</p>', jsonb_build_object(
+        'kind', coalesce((select lower(k.label) from internal.kinds() k where k.slug = cat), 'places')));
     end if;
-    return format('<p class="text-light">Nothing matches &ldquo;%s&rdquo;. Try a cuisine, a kind of store or a building name.</p>',
-                  internal.h(raw));
+    return internal.tpl('<p class="text-light">Nothing matches &ldquo;{{q}}&rdquo;. Try a cuisine, a kind of store or a building name.</p>',
+                        jsonb_build_object('q', raw));
   end if;
 
   if me is null then
@@ -126,10 +172,6 @@ begin
   end if;
 
   return hint
-    || case when nb > 0 then format('<section><h2>Buildings <small class="text-light">%s %s</small></h2>'
-                                    '<ul class="unstyled rows places with-route">%s</ul></section>',
-                                    nb, case when nb = 1 then 'building' else 'buildings' end, bitems) else '' end
-    || case when n > 0 then format('<section><h2>Places <small class="text-light">%s %s</small></h2>'
-                                   '<ul class="unstyled rows places with-route">%s</ul></section>',
-                                   n, case when n = 1 then 'place' else 'places' end, items) else '' end;
+    || case when nb > 0 then internal.results_section('Buildings', nb, 'building', 'buildings', bitems) else '' end
+    || case when n > 0 then internal.results_section('Places', n, 'place', 'places', items) else '' end;
 end $$;

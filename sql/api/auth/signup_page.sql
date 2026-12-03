@@ -2,24 +2,24 @@
 
 create or replace function api.signup_page(next text default '/') returns api."text/html"
 language sql stable as $$
-  select internal.page('Create an account', format($html$
+  select internal.page('Create an account', internal.tpl($html$
 <div class="row"><section class="card col-6 offset-3">
   <h1>Create an account</h1>
   <p class="text-light">Rate places, plan routes from your desk, and organize lunch with coworkers.</p>
   <form hx-post="/rpc/signup" hx-target="#auth-msg">
-    <input type="hidden" name="next" value="%1$s">
+    <input type="hidden" name="next" value="{{next}}">
     <label data-field>Your name <input name="display_name" required maxlength="60" autocomplete="name"></label>
     <label data-field>Email <input type="email" name="email" required autocomplete="email"></label>
     <label data-field>Password <input type="password" name="password" required minlength="8" autocomplete="new-password">
       <small data-hint>At least 8 characters</small></label>
-    <label data-field>Where do you work? <select name="home">%2$s</select>
+    <label data-field>Where do you work? <select name="home">{{{buildings}}}</select>
       <small data-hint>Used to show walking times. You can change it later.</small></label>
     <div id="auth-msg"></div>
     <button type="submit">Create account</button>
   </form>
-  <p class="text-light mt-4">Already have an account? <a href="/login?next=%3$s">Sign in</a></p>
-</section></div>$html$,
-    internal.h(internal.safe_next(next)),
-    internal.building_options(null, 'Pick your building (optional)'),
-    internal.urlencode(internal.safe_next(next))))
+  <p class="text-light mt-4">Already have an account? <a href="/login?next={{next_param}}">Sign in</a></p>
+</section></div>$html$, jsonb_build_object(
+    'next', internal.safe_next(next),
+    'buildings', internal.building_options(null, 'Pick your building (optional)'),
+    'next_param', internal.urlencode(internal.safe_next(next)))))
 $$;

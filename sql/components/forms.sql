@@ -2,19 +2,15 @@
 
 create or replace function internal.building_options(selected bigint, blank text default null) returns text
 language sql stable as $$
-  select coalesce('<option value="">' || internal.h(blank) || '</option>', '') ||
-         coalesce(string_agg(format('<option value="%s"%s>%s</option>', b.id,
-                    case when b.id = selected then ' selected' else '' end, internal.h(b.name)),
-                  '' order by b.name), '')
+  select case when blank is not null then internal.option('', blank) else '' end ||
+         coalesce(string_agg(internal.option(b.id::text, b.name, b.id = selected), '' order by b.name), '')
     from data.buildings b
 $$;
 
 create or replace function internal.building_slug_options(selected text, blank text default null) returns text
 language sql stable as $$
-  select coalesce('<option value="">' || internal.h(blank) || '</option>', '') ||
-         coalesce(string_agg(format('<option value="%s"%s>%s</option>', b.slug,
-                    case when b.slug = selected then ' selected' else '' end, internal.h(b.name)),
-                  '' order by b.name), '')
+  select case when blank is not null then internal.option('', blank) else '' end ||
+         coalesce(string_agg(internal.option(b.slug, b.name, b.slug = selected), '' order by b.name), '')
     from data.buildings b
 $$;
 
@@ -23,8 +19,7 @@ $$;
 -- category names.
 create or replace function internal.category_options(selected text) returns text
 language sql stable as $$
-  select '<option value="">All places</option>' ||
-         string_agg(format('<option value="%s"%s>%s</option>', k.slug,
-                           case when k.slug = selected then ' selected' else '' end, k.label), '' order by k.ord)
+  select internal.option('', 'All places') ||
+         string_agg(internal.option(k.slug, k.label, k.slug = selected), '' order by k.ord)
     from internal.kinds() k
 $$;

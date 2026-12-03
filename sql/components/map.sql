@@ -22,9 +22,9 @@ $$;
 
 -- A five-pointed star centred on (x, y), its first point straight up: your building.
 create or replace function internal.star(x numeric, y numeric) returns text
-language sql immutable as $$
-  select format('<polygon points="%s"/>', string_agg(
-           format('%s,%s', round((x + r * cos(a))::numeric, 1), round((y + r * sin(a))::numeric, 1)), ' ' order by i))
+language sql stable as $$
+  select internal.tpl('<polygon points="{{points}}"/>', jsonb_build_object('points', string_agg(
+           round((x + r * cos(a))::numeric, 1) || ',' || round((y + r * sin(a))::numeric, 1), ' ' order by i)))
     from generate_series(0, 9) i,
          lateral (select radians(-90 + 36 * i) as a, case when i % 2 = 0 then 11 else 4.6 end as r) p
 $$;
@@ -37,15 +37,16 @@ language sql stable as $$
   with f as (
     select * from internal.map_frame()
   ), st as (
-    select s.name, string_agg(format('<line x1="%s" y1="%s" x2="%s" y2="%s"/>',
-             round((60 + (s.a_lon - f.lon0) * f.kx)::numeric, 1), round((30 + (f.lat1 - s.a_lat) * f.ky)::numeric, 1),
-             round((60 + (s.b_lon - f.lon0) * f.kx)::numeric, 1), round((30 + (f.lat1 - s.b_lat) * f.ky)::numeric, 1)),
+    select s.name, string_agg(internal.tpl('<line x1="{{x1}}" y1="{{y1}}" x2="{{x2}}" y2="{{y2}}"/>', jsonb_build_object(
+             'x1', round((60 + (s.a_lon - f.lon0) * f.kx)::numeric, 1), 'y1', round((30 + (f.lat1 - s.a_lat) * f.ky)::numeric, 1),
+             'x2', round((60 + (s.b_lon - f.lon0) * f.kx)::numeric, 1), 'y2', round((30 + (f.lat1 - s.b_lat) * f.ky)::numeric, 1))),
              '' order by s.id) as lines
       from data.streets s, f
      group by s.name
   )
   select coalesce('<g class="streets">'
-                  || string_agg(format('<g data-name="%s">%s</g>', internal.h(name), lines), '' order by name)
+                  || string_agg(internal.tpl('<g data-name="{{name}}">{{{lines}}}</g>',
+                                             jsonb_build_object('name', name, 'lines', lines)), '' order by name)
                   || '</g>', '')
     from st
 $$;
@@ -78,28 +79,29 @@ language sql stable as $$
       from generate_subscripts(route, 1) i
      where i < array_upper(route, 1)
   ), lines as (
-    select coalesce(string_agg(format('<line x1="%s" y1="%s" x2="%s" y2="%s" class="%s"/>',
-             pa.x, pa.y, pb.x, pb.y,
-             concat_ws(' ', 'sky',
+    select coalesce(string_agg(internal.tpl('<line x1="{{x1}}" y1="{{y1}}" x2="{{x2}}" y2="{{y2}}" class="{{class}}"/>', jsonb_build_object(
+             'x1', pa.x, 'y1', pa.y, 'x2', pb.x, 'y2', pb.y,
+             'class', concat_ws(' ', 'sky',
                case when exists (select 1 from hops
                                   where (hops.f = l.a_id and hops.t = l.b_id)
-                                     or (hops.f = l.b_id and hops.t = l.a_id)) then 'on' end)), ''), '') as svg
+                                     or (hops.f = l.b_id and hops.t = l.a_id)) then 'on' end))), ''), '') as svg
       from data.skyway_links l
       join pt pa on pa.id = l.a_id
       join pt pb on pb.id = l.b_id
   ), nodes as (
-    select coalesce(string_agg(format(
-             '<a href="/buildings/%s" aria-label="%s%s"><g class="%s" transform="translate(%s %s)"><g class="mk">%s<text y="20">%s</text></g></g></a>',
-             slug, internal.h(name), case when is_home then ' (your building)' else '' end,
-             concat_ws(' ', 'bldg', case when is_home then 'home' end, case when on_route then 'on' end,
-                       case when is_focus then 'focus' end),
-             x, y,
-             case when is_home then internal.star(0, 0) else '<circle r="7"/>' end,
-             internal.h(label)),
+    select coalesce(string_agg(internal.tpl(
+             '<a href="/buildings/{{slug}}" aria-label="{{name}}"><g class="{{class}}" transform="translate({{x}} {{y}})"><g class="mk">{{{marker}}}<text y="20">{{label}}</text></g></g></a>',
+             jsonb_build_object(
+               'slug', slug, 'name', name || case when is_home then ' (your building)' else '' end,
+               'class', concat_ws(' ', 'bldg', case when is_home then 'home' end, case when on_route then 'on' end,
+                                  case when is_focus then 'focus' end),
+               'x', x, 'y', y,
+               'marker', case when is_home then internal.star(0, 0) else '<circle r="7"/>' end,
+               'label', label)),
              '' order by rank, places, links, id desc), '') as svg
       from pt
   )
-  select format('<svg class="map" viewBox="0 0 %s %s" role="img" aria-label="Skyway map">%s%s%s</svg>',
-                fr.w, fr.h, internal.map_streets(), lines.svg, nodes.svg)
+  select internal.tpl('<svg class="map" viewBox="0 0 {{w}} {{h}}" role="img" aria-label="Skyway map">{{{streets}}}{{{lines}}}{{{nodes}}}</svg>',
+                      jsonb_build_object('w', fr.w, 'h', fr.h, 'streets', internal.map_streets(), 'lines', lines.svg, 'nodes', nodes.svg))
     from fr, lines, nodes
 $$;

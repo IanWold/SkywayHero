@@ -21,8 +21,8 @@ begin
   perform internal.emit('lunch:' || p.id, 'InviteSent', jsonb_build_object('email', addr, 'invited_by', internal.uid()));
   perform internal.queue_mail(addr, me || ' invited you to lunch',
     internal.email_html(p.title,
-      format('<p>%s invited you to lunch on %s. Open the link to join, vote on where to go, and get a route through the skyway.</p>',
-             internal.h(me), internal.h(internal.fmt_when(p.lunch_at))),
+      internal.tpl('<p>{{who}} invited you to lunch on {{when}}. Open the link to join, vote on where to go, and get a route through the skyway.</p>',
+                   jsonb_build_object('who', me, 'when', internal.fmt_when(p.lunch_at))),
       'Join the lunch', origin || '/lunch/' || p.code));
   perform internal.flash('Invite sent to ' || addr || '.');
   return api.lunch_body(lunch_invite.code);
