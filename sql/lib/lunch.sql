@@ -46,10 +46,10 @@ language sql stable as $$
      where lp.plan_id = pid and lp.start_building_id is not null
      group by lp.start_building_id
   ), reach as (
-    select w.building_id, max(w.seconds) as max_s, sum(w.seconds * s.people) as total_s,
+    select w.node_id as building_id, max(w.seconds) as max_s, sum(w.seconds * s.people) as total_s,
            sum(s.people) as people
       from starts s, plan, lateral internal.walk_times(s.b, plan.lunch_at) w
-     group by w.building_id
+     group by w.node_id
   )
   select b.id, r.max_s::int, r.total_s::int
     from reach r

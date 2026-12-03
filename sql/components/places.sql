@@ -110,7 +110,7 @@ declare
   hint   text := '';
 begin
   with walk as (
-    select w.building_id, w.seconds from internal.walk_times(home) w
+    select w.node_id as building_id, w.seconds from internal.walk_times(home) w
   ), hits as (
     select b.slug, b.name, c.name as cat, bl.name as bname, bl.slug as bslug, b.price, r.avg_rating, r.reviews,
            walk.seconds, mine.rating as my_rating,
@@ -143,7 +143,7 @@ begin
 
   if raw is not null and cat is null then
     with walk as (
-      select w.building_id, w.seconds from internal.walk_times(home) w
+      select w.node_id as building_id, w.seconds from internal.walk_times(home) w
     )
     select count(*)::int,
            string_agg(internal.building_card(slug => bl.slug, name => bl.name, address => bl.address,

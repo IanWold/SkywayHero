@@ -96,7 +96,7 @@ begin
       join data.users u on u.id = lp.user_id
       left join data.buildings sb on sb.id = lp.start_building_id
       left join lateral (select tw.seconds from internal.walk_times(lp.start_building_id, p.lunch_at) tw
-                          where tw.building_id = dest.building_id) w on true
+                          where tw.node_id = dest.building_id) w on true
      where lp.plan_id = p.id;
 
     main := internal.decision_card(

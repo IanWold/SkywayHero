@@ -3,8 +3,9 @@
 --
 -- Buildings: real downtown Minneapolis buildings, placed on an approximate
 -- street grid (coordinates are not surveyed). Skyway links: a sketch of
--- neighbouring blocks. Replace both with surveyed data before relying on
--- routes. Businesses and people: fictional.
+-- neighbouring blocks, and the tunnel from the Federal Courthouse to the Haaf
+-- garage, which City Hall and the Grain Exchange open onto at junctions. Replace
+-- both with surveyed data before relying on routes. Businesses and people: fictional.
 --
 -- Demo accounts (password: skyway-demo): alice@example.com (admin),
 -- bob@example.com, carol@example.com, dave@example.com.
@@ -33,8 +34,20 @@ select slug, name, short_name, address, pg_temp.lat(u, v), pg_temp.lon(u, v), de
     ('rand-tower', 'Rand Tower', 'Rand', '527 Marquette Ave', 2.5, 5.5, null),
     ('pillsbury-center', 'Pillsbury Center', 'Pillsbury', '200 S 6th St', 3.5, 5.5, null),
     ('government-center', 'Hennepin County Government Center', 'Gov Center', '300 S 6th St', 4.5, 5.5, null),
-    ('city-hall', 'Minneapolis City Hall', 'City Hall', '350 S 5th St', 4.5, 4.5, null)
+    ('city-hall', 'Minneapolis City Hall', 'City Hall', '350 S 5th St', 4.5, 4.5, null),
+    ('federal-courthouse', 'United States Courthouse and Federal Building', 'Federal Courthouse', '300 S 4th St', 4.5, 3.5, null),
+    ('grain-exchange', 'Grain Exchange', null, '400 S 4th St', 5.25, 3.25, null),
+    ('jerry-haaf-memorial-garage', 'Jerry Haaf Memorial Garage', 'Haaf Garage', null, 5.75, 3.75, null)
   ) v(slug, name, short_name, address, u, v, description);
+
+-- Junctions: where City Hall's tunnel and the Grain Exchange's door meet the
+-- tunnel from the Federal Courthouse to the Haaf garage.
+insert into data.junctions (slug, lat, lon)
+select slug, pg_temp.lat(u, v), pg_temp.lon(u, v)
+  from (values
+    ('city-hall-junction', 4.5, 3.75),
+    ('grain-exchange-junction', 5.25, 3.75)
+  ) v(slug, u, v);
 
 -- Skyway hours (sample). dow: 0 = Sunday.
 insert into data.building_hours (building_id, dow, opens, closes)
@@ -42,7 +55,7 @@ select b.id, d.dow, h.opens, h.closes
   from data.buildings b
   cross join lateral (values
     -- civic buildings: weekdays only
-    (case when b.slug in ('government-center', 'city-hall') then 'civic'
+    (case when b.slug in ('government-center', 'city-hall', 'federal-courthouse') then 'civic'
           when b.slug in ('ids-center', 'gaviidae-common', 'city-center', 'daytons-project') then 'retail'
           else 'office' end)) k(kind)
   cross join lateral (select generate_series(0, 6) as dow) d
@@ -58,11 +71,12 @@ select b.id, d.dow, h.opens, h.closes
     where r.kind = k.kind and d.dow between r.from_dow and r.to_dow
   ) h;
 
+-- A link's ends are buildings or junctions.
 create function pg_temp.link(a text, b text, crossing text) returns void
 language sql as $$
   insert into data.skyway_links (a_id, b_id, crossing)
   select x.id, y.id, crossing
-    from data.buildings x, data.buildings y
+    from data.skyway_spots x, data.skyway_spots y
    where x.slug = a and y.slug = b
 $$;
 
@@ -84,6 +98,13 @@ select pg_temp.link('rand-tower',         'pillsbury-center',   'over 2nd Ave S'
 select pg_temp.link('pillsbury-center',   'capella-tower',      'over S 6th St');
 select pg_temp.link('pillsbury-center',   'government-center',  'over 3rd Ave S');
 select pg_temp.link('government-center',  'city-hall',          'the tunnel under S 5th St');
+-- The tunnel from the Federal Courthouse to the Haaf garage. Null: a door straight
+-- onto the tunnel, with nothing to cross.
+select pg_temp.link('federal-courthouse',      'city-hall-junction',         null);
+select pg_temp.link('city-hall',               'city-hall-junction',         'the tunnel under S 4th St');
+select pg_temp.link('city-hall-junction',      'grain-exchange-junction',    'the tunnel under 4th Ave S');
+select pg_temp.link('grain-exchange',          'grain-exchange-junction',    null);
+select pg_temp.link('grain-exchange-junction', 'jerry-haaf-memorial-garage', 'the tunnel under the alley');
 
 -- Streets on the same approximate grid: avenues from 4th Ave N (u = -4) to Chicago
 -- Ave (u = 9), each from 1st St to 12th St, and streets 1st to 12th, split at

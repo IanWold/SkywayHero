@@ -19,8 +19,8 @@ The backlog is the repository's GitHub issues. Each feature issue has a "Keep it
 | Accounts | bcrypt + JWT in an HttpOnly cookie, signed in SQL | `sql/api/auth/`, `sql/lib/auth.sql` |
 | Permissions | Roles, column grants, row-level security | `sql/security/` |
 | Place search | Generated `tsvector` + GIN, prefix matching, updates as you type; buildings too; six kinds of places (`internal.kinds()`) for Discover | `sql/components/places.sql`, `sql/lib/search.sql` |
-| Walking routes | Dijkstra over skyway links, through buildings open now when it can, marking closed ones when it can't | `sql/lib/skyway.sql`, `sql/api/route/route.sql` |
-| Skyway map | SVG drawn by SQL from building and street coordinates; panned and zoomed in the browser by Panzoom, with markers and names kept the same size on screen and only the names that fit at that zoom shown | `sql/components/map.sql`, `static/app.js`, `static/site.css` |
+| Walking routes | Dijkstra over skyway links between buildings and junctions, through buildings open now when it can, marking closed ones when it can't; a step and a building's Connects to list look through junctions to the next building | `sql/lib/skyway.sql`, `sql/components/route.sql`, `sql/api/route/route.sql` |
+| Skyway map | SVG drawn by SQL from building, junction and street coordinates; panned and zoomed in the browser by Panzoom, with markers and names kept the same size on screen and only the names that fit at that zoom shown | `sql/components/map.sql`, `static/app.js`, `static/site.css` |
 | Page layout | Oat (a small CSS and JS library) styles plain HTML, and its variables at the top of `site.css` give it the Lunch Club look (a neo-brutalist risograph zine, in light and dark); the map fills the window on map pages, with panels over it | `sql/components/layout.sql`, `static/site.css` |
 | Reviews | Row-level security; soft delete; ratings read model refreshed by pg_cron | `sql/api/review/`, `sql/components/reviews.sql` |
 | Group lunch | Event sourcing (`data.events` → projections) | `sql/lib/events.sql`, `sql/api/lunch/` |
@@ -87,7 +87,7 @@ Helpers worth knowing when writing pages: `internal.page()` wraps a fragment in 
 
 ## Testing
 
-- **`scripts/smoke`:** every page renders and sign-in works. Needs the sample data. Run it after any change.
+- **`scripts/smoke`:** every page renders, sign-in works, and routes and Connects to lists go through junctions. Needs the sample data. Run it after any change.
 - **`tests/browser`:** search as you type and by kind, then two browsers plan one lunch: join from the link, live updates over SSE, editing the details while a live update arrives, voting, a toast, deciding, a review. Run it after changing pages, htmx attributes, `static/`, Caddy or Mercure. Set up once with `cd tests/browser && npm install && npx playwright install chromium`, then `npm test` (`BASE=…` for another address, `SCREENSHOTS=shots` to save screenshots). It adds a lunch plan and a review; `scripts/reset --yes` cleans up.
 - **`tests/railway-sim/compose.yml`:** the Railway setup on your machine: images only, `*.railway.internal` names, `lost+found` in the volume, plain HTTP on port 8081. Use it after changing the Dockerfiles, `scripts/db-start.sh`, `scripts/initdb.sh`, `scripts/migrate.sh` or the Caddy config. Instructions are at the top of the file.
 - **Restructuring SQL** without meaning to change behaviour: save `docker compose exec -T db pg_dump -U postgres -s --no-owner postgres` before, run `scripts/reset --yes`, dump again and diff. The dumps should match.
@@ -101,6 +101,7 @@ Helpers worth knowing when writing pages: `internal.page()` wraps a fragment in 
 ## Design decisions
 
 - **No app server.** PostgreSQL holds the data, the logic and the HTML; PostgREST and Caddy only move HTTP in and out.
+- **The skyway is a graph of buildings and junctions.** A junction is a spot that isn't a building: where a building opens onto a tunnel or skyway partway along it, or where two of them meet (`data.junctions`). Buildings and junctions share one id space (`data.skyway_nodes`, filled by a trigger), so a link joins either and the route finder treats them alike. A junction has no name, hours, page or marker, and is always open, so a route can pass a closed building's door. Model a building that opens onto a tunnel as a link to a junction on it, not as links to every building along the tunnel.
 - **Lunch plans are event-sourced.** Commands append to `data.events`, a trigger keeps the `data.lunch_*` tables current, and the activity feed reads the events. `internal.rebuild_lunch_projections()` rebuilds the tables from the events.
 - **Render on write, refetch on change.** A command returns the updated fragment to the person who acted. Everyone else gets an SSE event that only says "changed" and refetches through PostgREST, so permissions still apply. Topics are plan ids (`lunch/<id>`), not share codes, so a topic name gives nothing away.
 - **Numbered migrations for tables, everything else re-created, in one transaction.** `scripts/migrate.sh` is hand-written because migration tools run each migration in its own transaction and don't handle re-created code. Views and policies are dropped before migrations so a migration can change any column.
@@ -121,6 +122,7 @@ Things that cost time while building this, with PostgreSQL 17, PostgREST 16.6, M
 - The string `'$$'` inside a `$$`-quoted function body ends the body. Use another tag, `$fn$ … $fn$`, as `sql/api/business/edit.sql` does.
 - In plpgsql, parameters and variables shadow column names. Qualify parameters with the function name (`place.slug`) and avoid variable names such as `rows` or `name`.
 - A `select *` view keeps the column list it had when it was created, which is why views are re-created on every migrate.
+- While migrations run, the views in `data` don't exist (they're dropped first), and on a fresh database neither do the functions and triggers in `sql/code.sql`. So a trigger that may fire during a migration reads the tables, as `internal.link_fill` does, and a migration that adds buildings, junctions or skyway links does what their triggers would: makes the `data.skyway_nodes` row, puts a link's lower id first and fills in its walk time.
 - `scripts/migrate.sh` re-creates functions but never drops them. A function you remove stays in the database (an endpoint stays reachable), and `create or replace` with different parameters makes a second function beside the old one, so calls become ambiguous. Drop the old one in a migration, as `sql/migrations/0002_redesign_kinds_of_places.sql` does.
 - JIT compilation can cost seconds when the planner badly overestimates rows, as with nested `generate_series` calls. Turn it off for that function with `set jit = off`. A function's cost counts too: at the default (100), `internal.tpl` made the map's query look expensive enough for JIT, so it is declared `cost 10`.
 
@@ -233,4 +235,4 @@ What a push looks like: Railway rebuilds only the services whose watch paths cha
 
 ## Sample data
 
-`sql/seed/sample.sql` is development data. The buildings are real downtown buildings, but **their coordinates come from an approximate street grid and the skyway links are a sketch**. The streets are drawn on the same grid. Skyway hours are invented. The two landmarks (the Crystal Court and the City Hall rotunda) are real; **the businesses and people are fictional.** Replace them with surveyed data before trusting a route.
+`sql/seed/sample.sql` is development data. The buildings are real downtown buildings, but **their coordinates come from an approximate street grid and the skyway links are a sketch**. It includes the tunnel from the Federal Courthouse to the Haaf garage, which City Hall and the Grain Exchange open onto at junctions, so the smoke checks cover a junction. The streets are drawn on the same grid. Skyway hours are invented. The two landmarks (the Crystal Court and the City Hall rotunda) are real; **the businesses and people are fictional.** Replace them with surveyed data before trusting a route.

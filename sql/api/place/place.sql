@@ -18,7 +18,7 @@ begin
     return internal.not_found('place');
   end if;
 
-  select w.seconds into walk_s from internal.walk_times(internal.my_home()) w where w.building_id = p.building_id;
+  select w.seconds into walk_s from internal.walk_times(internal.my_home()) w where w.node_id = p.building_id;
 
   facts := concat_ws('',
     case when p.hours_note is not null then internal.tpl('<tr><th>Hours</th><td>{{hours}}</td></tr>',
