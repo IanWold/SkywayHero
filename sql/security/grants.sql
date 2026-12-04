@@ -73,11 +73,14 @@ grant select on
     data.events
 to web_user;
 
-grant execute on all functions in schema api to web_anon, web_user;
+grant execute on all functions in schema api to web_user;
 
-grant execute on all functions in schema internal to web_anon, web_user;
+-- Endpoints anyone can call, signed in or not. Every other endpoint is members only,
+-- including new ones until they're listed here: an anonymous call gets 401, which
+-- Caddy turns into a redirect to /login. Pages that only make sense signed in, like
+-- /account, are listed so they can ask you to sign in (internal.login_prompt).
+revoke execute on all functions in schema api from web_anon;
 
--- Members only. An anonymous call gets 401, which Caddy turns into a redirect to /login.
 do $$
 declare
     f regprocedure;
@@ -88,40 +91,31 @@ begin
             join pg_namespace n on n.oid = p.pronamespace
         where n.nspname = 'api'
             and p.proname = any (array[
-                'account_save',
-                'account_email_add',
-                'account_email_primary',
-                'account_email_remove',
-                'review_save',
-                'review_delete',
-                'lunch_body',
-                'lunch_create',
-                'lunch_join',
-                'lunch_leave',
-                'lunch_set_start',
-                'lunch_vote',
-                'lunch_edit',
-                'lunch_decide',
-                'lunch_reopen',
-                'lunch_cancel',
-                'lunch_update',
-                'lunch_invite',
-                'lunch_invite_matches',
-                'business_edit',
-                'business_save',
-                'business_close',
-                'stats',
-                'admin',
-                'suggestion_save',
-                'suggestions',
-                'suggestion_apply',
-                'suggestion_reject',
-                'suggestion_done'
+                'home',
+                'places',
+                'place',
+                'place_results',
+                'building',
+                'route',
+                'help',
+                'support',
+                'login_page',
+                'login',
+                'signup_page',
+                'signup',
+                'logout',
+                'account',
+                'reviews',
+                'lunch_home',
+                'lunch',
+                'suggestion_new'
             ])
     loop
-        execute format('revoke execute on function %s from web_anon', f);
+        execute format('grant execute on function %s to web_anon', f);
     end loop;
 end $$;
+
+grant execute on all functions in schema internal to web_anon, web_user;
 
 -- Internal functions that only run inside security definer code, triggers or jobs.
 do $$
