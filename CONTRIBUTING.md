@@ -34,6 +34,7 @@ The backlog is the repository's GitHub issues. Each feature issue has a "Keep it
 | Suggested edits | Signed-in people report what's wrong with a place, a building, a skyway or a review (`/suggest`); admins apply the change (close a place, close or reopen a skyway, remove a review), make it by hand and mark it done, or reject it | `sql/api/suggestion/`, `sql/lib/suggestions.sql`, `sql/components/suggestions.sql` |
 | Telemetry | Usage counts from the tables that already record activity; calls and timing per endpoint from `pg_stat_statements`, saved hourly by pg_cron; Caddy's access log as JSON, without IPs or headers; statements over 500 ms logged, without their parameters | `sql/lib/telemetry.sql`, `sql/api/stats/`, `caddy/Caddyfile` |
 | Admin | A landing page linking the admin pages (`/admin`, in the account menu for admins); suggested edits (`/admin/suggestions`); add, edit and close places (`/admin/places/new`); usage and endpoint stats (`/admin/stats`) | `sql/api/admin/`, `sql/api/business/`, `sql/api/stats/` |
+| Health check | `/health` answers 200 once the database has migrated since it started, and 503 before that or after a failed migrate: the end of `sql/code.sql` stamps `private.health` inside migrate's transaction. The database's Compose healthcheck runs it, so `docker compose up --wait` waits for the deploy's SQL | `sql/api/health/health.sql`, `sql/code.sql`, `docker-compose.yml` |
 | Error pages | PostgREST's errors are JSON: Caddy gives a page load a static page instead (Not found, Something went wrong, or Back in a moment while the database restarts), and a failed htmx request gets a short toast | `static/errors/`, `caddy/Caddyfile`, `static/app.js` |
 
 ## Layout
@@ -41,7 +42,8 @@ The backlog is the repository's GitHub issues. Each feature issue has a "Keep it
 ```
 .
 ├── .github/workflows/checks.yml  CI for pull requests (see Testing)
-├── docker-compose.yml            db, postgrest, caddy (Mercure), mailpit
+├── docker-compose.yml            db, postgrest, caddy (Mercure), mailpit: the images as they are
+├── docker-compose.override.yml   development: bind-mounts sql/, the db scripts, caddy/ and static/
 ├── db/Dockerfile                 postgres:17 + pg_net + pg_cron + plpgsql_check + sql/ (built from the repo root)
 ├── caddy/
 │   ├── Dockerfile                Caddy with Mercure + Caddyfile + static/
@@ -60,11 +62,12 @@ The backlog is the repository's GitHub issues. Each feature issue has a "Keep it
 │   ├── setup                     write .env with fresh secrets
 │   ├── apply                     bring the running database up to date (or reload a few files)
 │   ├── new-migration             create the next numbered migration file
-│   ├── psql, smoke, reset        a psql shell; check every page; start over
+│   ├── psql, reset               a psql shell; start over
 │   ├── migrate.sh                in the db container: pending migrations + code.sql, one transaction
 │   ├── initdb.sh                 in the db container: first start (migrate, secrets, sample data)
 │   └── db-start.sh               in the db container: starts Postgres, then migrates
-└── static/                       htmx + SSE extension, Oat, Panzoom, app.js (toasts, the map), site.css, fonts/, errors/
+├── static/                       htmx + SSE extension, Oat, Panzoom, app.js (toasts, the map), site.css, fonts/, errors/
+└── tests/                        Playwright tests, one file per feature (see Testing)
 ```
 
 Everything in `lib/` and `components/` lives in the `internal` schema, which isn't exposed over HTTP. Only `api/` functions are endpoints.
@@ -89,7 +92,7 @@ Helpers worth knowing when writing pages: `internal.page()` wraps a fragment in 
 
 How the SQL is laid out; `sql/components/route.sql` and `sql/api/place/places.sql` are good examples. Some of it is judgment, not rule: where blank lines help, whether a long HTML tag stays on one line, and when a line is too long, at roughly 120 characters. String literals and `over (…)` clauses aren't split, however long.
 
-- **Indent four spaces,** in SQL and in the HTML inside templates.
+- **Indent four spaces,** in SQL, in the HTML inside templates, and in JavaScript (`static/app.js`, `tests/`).
 - **A call that fits on one line stays on one line,** with its arguments in order: `internal.place_results_html(q, category, sort)`.
 - **A call that doesn't fit gets one argument per line,** each one named (`template => …`) and indented one level, with the closing parenthesis on a line of its own, level with the line that opened the call. Built-ins whose parameters have no names (`jsonb_build_object`, `concat_ws`, `coalesce`) and aggregates (`string_agg`) take their arguments in order, and an aggregate's `order by` gets a line of its own, like an argument.
 - **`=>` names an argument; `:=` assigns,** or gives a `declare`d variable its first value. Postgres also accepts `:=` for naming an argument, but don't use it.
@@ -109,15 +112,17 @@ How the SQL is laid out; `sql/components/route.sql` and `sql/api/place/places.sq
 ## Testing
 
 - **`scripts/apply`:** after loading the code, it reads every plpgsql function with [plpgsql_check](https://github.com/okbob/plpgsql_check) without running it, and prints a `warning:` line for each problem: a misspelt column or table, an ambiguous name, a call that matches no function, an unused variable, a value of the wrong type. Line numbers count from the function's opening `$$`. Fix them all: CI fails on any. It leaves out "marked as STABLE, but expression is VOLATILE", since pages are `stable` and still set response headers. The extension is created in a transaction that's rolled back, so it's only ever in the image, never in a database. With an image from before it was added, `scripts/apply` says so: `docker compose up -d --build db`.
-- **`scripts/smoke`:** every page renders, sign-in works, errors get the plain pages, and routes and Connects to lists go through junctions. Needs the sample data. Run it after any change.
-- **`tests/browser`:** search as you type and by kind, then two browsers plan one lunch: join from the link, live updates over SSE, editing the details while a live update arrives, voting, inviting by username from the suggestions (while a live update arrives) and by email, a toast, deciding, a review. Run it after changing pages, htmx attributes, `static/`, Caddy or Mercure. Set up once with `cd tests/browser && npm install && npx playwright install chromium`, then `npm test` (`BASE=…` for another address, `SCREENSHOTS=shots` to save screenshots). It adds a lunch plan and a review; `scripts/reset --yes` cleans up.
-- **`tests/railway-sim/compose.yml`:** the Railway setup on your machine: images only, `*.railway.internal` names, `lost+found` in the volume, plain HTTP on port 8081. Use it after changing the Dockerfiles, `scripts/db-start.sh`, `scripts/initdb.sh`, `scripts/migrate.sh` or the Caddy config. Instructions are at the top of the file.
-- **Restructuring SQL** without meaning to change behaviour: save `docker compose exec -T db pg_dump -U postgres -s --no-owner postgres` before, run `scripts/reset --yes`, dump again and diff. The dumps should match, except after reformatting: function bodies are stored as written, so every reformatted one shows up, and the smoke checks and browser tests are the check instead.
+- **`tests/`:** Playwright tests that use the running app from outside, in browsers or over HTTP, as people do. There are no unit tests: the logic and the HTML are in SQL, and a test that called a function directly would check how it's written rather than what it does. Each file covers a feature (`search`, `places`, `routes`, `accounts`, `reviews`, `lunch`, `suggestions`, `admin`, `errors`), and `pages.spec.js` runs first: it follows every link from the home page, signed out and as Alice, and fails on any page that doesn't load, so a new page is checked without being listed anywhere. The lunch tests open two or three browsers at once, for live updates. A test fails on any error in the browser's console, and reads email from Mailpit. When you add or change a feature, add or change its test.
+  - **Run them** against the stack with the sample data: set up once with `cd tests && npm install && npx playwright install chromium`, then `npm test`. `npx playwright test lunch` runs the files whose names match, and `--no-deps` skips the crawl. A failure keeps a trace of every step: `npx playwright show-trace test-results/<test>/trace.zip`.
+  - **Write them** with the helpers in `tests/fixtures.js`: `newPerson()` signs up someone new in a browser of their own, `admin` is Alice, `mail()` waits for an email, and `startLunch()` and `addPlace()` set up what a test needs. Tests read the sample data (buildings, routes, places) but make whatever they change, so they can run side by side, and again without `scripts/reset`; a change to something shared (a skyway) goes back at the end.
+  - **Screenshots:** `npm run shots` saves the main pages, desktop and phone, to `tests/shots/`. They check nothing; they're for looking at.
+- **The images alone:** `docker-compose.override.yml` mounts this folder's `sql/`, database scripts, Caddyfile and `static/` over the images' copies, for development. CI leaves it out, to run the images as Railway does. After changing the Dockerfiles, `scripts/db-start.sh`, `scripts/initdb.sh`, `scripts/migrate.sh` or the Compose files, do the same: `export COMPOSE_FILE=docker-compose.yml`, then `scripts/reset --yes` and the tests (and `unset COMPOSE_FILE` and `scripts/reset --yes` to go back).
+- **Restructuring SQL** without meaning to change behaviour: save `docker compose exec -T db pg_dump -U postgres -s --no-owner postgres` before, run `scripts/reset --yes`, dump again and diff. The dumps should match, except after reformatting: function bodies are stored as written, so every reformatted one shows up, and the tests are the check instead.
 
-**CI** (`.github/workflows/checks.yml`) runs on every pull request, in two parallel jobs:
+**CI** (`.github/workflows/checks.yml`) runs on every pull request, in two parallel jobs, both on the images alone:
 
-- The stack on a fresh database (all the code run a second time, as every deploy does, with no file missing from `sql/code.sql` and nothing for plpgsql_check to report), then the smoke checks and browser tests
-- An upgrade from the base branch's database to the branch's SQL, then the smoke checks, and a check that no migration that has run was edited, renamed or deleted.
+- The stack on a fresh database (all the code run a second time, as every deploy does, with no file missing from `sql/code.sql` and nothing for plpgsql_check to report), then the tests. When they fail, the report and traces are uploaded with the run.
+- An upgrade: the base branch's stack and sample data, then this branch deployed over it as a push to `main` deploys on Railway (new images, and the database migrates as it restarts; `--wait` fails if it doesn't), then the crawl (`pages.spec.js`) on the upgraded data. The other tests expect this branch's sample data, which only a fresh database has. The job also checks that no migration that has run was edited, renamed or deleted.
 
 ## Design decisions
 
@@ -127,7 +132,7 @@ How the SQL is laid out; `sql/components/route.sql` and `sql/api/place/places.sq
 - **Lunch plans are event-sourced.** Commands append to `data.events`, a trigger keeps the `data.lunch_*` tables current, and the activity feed reads the events. `internal.rebuild_lunch_projections()` rebuilds the tables from the events.
 - **Render on write, refetch on change.** A command returns the updated fragment to the person who acted. Everyone else gets an SSE event that only says "changed" and refetches through PostgREST, so permissions still apply. Topics are plan ids (`lunch/<id>`), not share codes, so a topic name gives nothing away. The refetch replaces the whole plan, so `static/app.js` drops it while someone is typing in the plan (the details form, the invite box); a new text box in the plan needs adding there.
 - **Numbered migrations for tables, everything else re-created, in one transaction.** `scripts/migrate.sh` is hand-written because migration tools run each migration in its own transaction and don't handle re-created code. Views and policies are dropped before migrations so a migration can change any column.
-- **The database migrates itself on start,** so on Railway a push is a deploy and nobody has to run anything.
+- **The database migrates itself on start,** so on Railway a push is a deploy and nobody has to run anything. `/health` says whether it has: it's 503 until a migrate commits, so Compose, Railway and an uptime monitor all check the same thing, and a failed migrate doesn't go unnoticed.
 - **One file per endpoint, named after its URL:** `/rpc/lunch_vote` is `sql/api/lunch/vote.sql`.
 - **Cross-cutting HTTP lives in Caddy:** friendly URLs, the session cookie → `Authorization` header, `Accept: text/html`, 401 → sign-in, and error pages instead of PostgREST's JSON. No endpoint can forget them.
 - **One database.** Read replicas (GETs to replicas, commands to the primary, routed by Caddy) were built and then removed until there's load that needs them; `git log -- docker-compose.replicas.yml` finds them. Pages are `stable` and read-only, so they would run on a replica as they are.
@@ -183,7 +188,15 @@ Things that cost time while building this, with PostgreSQL 17, PostgREST 16.6, M
 - The postgres image stops containers with SIGINT (fast shutdown). `scripts/db-start.sh` turns SIGTERM into SIGINT too: a SIGTERM (smart shutdown) waits for PostgREST's pooled connections to close and ends up killed.
 - The db image's entrypoint is `db-start`. Any command other than `postgres` goes straight to the official entrypoint without migrating.
 - `pg_stat_statements` only collects when it's in `shared_preload_libraries`, which Postgres reads at start. After changing the flags in `db/Dockerfile`, rebuild and restart the database: `docker compose up -d --build db`.
+- CI runs `docker-compose.yml` without the override, so a file the images don't copy in works locally and fails there. Add it to the Dockerfile.
+- `api.health()` sets a 503 status instead of raising an error: the database's healthcheck runs it every 2 seconds, and each error would log three lines.
 - pg_cron logs two lines for every run of every job unless `cron.log_statement` is off, and with the email job every 10 seconds they buried everything else in the database's log, `migrate FAILED` included. It's off in `db/Dockerfile`; a failing job's error is still logged by the job's own session. Runs are still recorded in `cron.job_run_details`, which pg_cron never empties, so `sql/jobs/schedule.sql` purges runs older than a week.
+
+**Tests (Playwright)**
+- `getByLabel` and `getByRole({ name })` match part of a name, and the map's building links have names too: `getByLabel('To')` finds Rand Tower. Use `exact: true`, or a role and a pattern: `getByRole('combobox', { name: /^To/ })`.
+- A select's name includes the text of its selected option, so `exact: true` doesn't find it by its label.
+- The browser logs every 4xx and 5xx response as a console error, and htmx logs its own. A test that expects one says so: `consoleErrors.allow(/status of 404/)`.
+- To check that a live update didn't wipe what someone typed, wait for the refetch (`liveUpdate()` in `lunch.spec.js`): `static/app.js` drops the swap, not the request, so there's nothing on the page to wait for.
 
 ## Deploy on Railway
 
@@ -227,19 +240,20 @@ Railway runs each container as its own service. It doesn't run `docker-compose.y
    MERCURE_PUBLISHER_JWT_KEY=${{shared.MERCURE_PUBLISHER_JWT_KEY}}
    MERCURE_SUBSCRIBER_JWT_KEY=${{shared.MERCURE_SUBSCRIBER_JWT_KEY}}
    ```
-   Under Settings → Networking, generate a domain for port 8080, or add your own domain. `SITE_ADDRESS=:8080` means plain HTTP; Railway's edge does HTTPS.
+   Under Settings → Networking, generate a domain for port 8080, or add your own domain. `SITE_ADDRESS=:8080` means plain HTTP; Railway's edge does HTTPS. Under Settings → Deploy, set the Healthcheck Path to `/health`: a new Caddy then only takes traffic once it reaches PostgREST and a migrated database. So a Caddy deploy that comes with a database deploy waits for the migrate (Railway gives up after 5 minutes), and while a migrate has failed, no Caddy deploy goes live.
 6. **Watch paths**, so a push redeploys only what changed: `db` gets `/db/**`, `/sql/**`, `/scripts/initdb.sh`, `/scripts/migrate.sh` and `/scripts/db-start.sh`. `caddy` gets `/caddy/**` and `/static/**`.
-7. **Deploy** `db` first, then `postgrest` and `caddy`. With `SEED=true`, check the site with `BASE=https://<your domain> scripts/smoke`.
+7. **Deploy** `db` first, then `postgrest` and `caddy`. `https://<your domain>/health` says `ok` once everything is up.
+8. **Uptime monitor:** Railway checks `/health` only while a deploy starts. Point an uptime monitor at it to hear when the site goes down or a migrate fails later.
 
 After launch:
 
-- **SQL changes** (migrations and code): push. The database restarts and migrates, and PostgREST picks up the new functions. If a migration fails, the database keeps the previous schema and code and logs `migrate FAILED`; Railway can't detect that, so check the `db` logs after a deploy with a migration.
+- **SQL changes** (migrations and code): push. The database restarts and migrates, and PostgREST picks up the new functions. If a migration fails, the database keeps the previous schema and code and logs `migrate FAILED`, and `/health` answers 503 until a migrate succeeds, so the uptime monitor tells you.
 - **Secrets:** changing a variable doesn't update the copy in `private.secrets`; update the row too (`railway ssh --service db`, then `psql -U postgres`).
 - **Live updates:** Railway closes SSE connections after 15 minutes. Mercure sends a heartbeat every 40 seconds, which avoids the 5-minute idle cutoff. The browser reconnects by itself.
 - **Private networking:** Postgres, PostgREST (`*6`) and Caddy all listen on IPv6 as well as IPv4. That covers Railway environments created before October 2025, which are IPv6-only.
 - **Email:** without a working Resend key, the outbox retries each message 5 times and gives up. The rest of the app is unaffected.
 - **Errors:** a page load that fails shows a plain page from `static/errors/`, and a failed htmx request a "Something went wrong. Try again." toast. The database's message is in the `db` service's log; the toast shows it only on `localhost`.
-- **Telemetry:** usage and endpoint stats are at `/admin/stats` for admins (see "Make someone an admin" under Everyday work). Each service's logs hold Caddy's access log, one JSON line per request without IPs or headers, and the database's errors and statements slower than 500 ms. For downtime, point an uptime monitor at the site's home page, which goes through Caddy, PostgREST and Postgres.
+- **Telemetry:** usage and endpoint stats are at `/admin/stats` for admins (see "Make someone an admin" under Everyday work). Each service's logs hold Caddy's access log, one JSON line per request without IPs or headers, and the database's errors and statements slower than 500 ms. For downtime, the uptime monitor on `/health` (Deploy step 8) goes through Caddy, PostgREST and Postgres.
 - **Elsewhere** (a VPS with Docker): set `SITE_ADDRESS` and `APP_ORIGIN` in `.env` to your domain and run the compose file. Caddy gets certificates itself.
 
 What a push looks like: Railway rebuilds only the services whose watch paths changed. `postgrest` never redeploys on a push, since it runs a public image. If a build fails, nothing changes.
@@ -252,4 +266,4 @@ What a push looks like: Railway rebuilds only the services whose watch paths cha
 
 ## Sample data
 
-`sql/seed/sample.sql` is development data. The buildings are real downtown buildings, but **their coordinates come from an approximate street grid and the skyway links are a sketch**. It includes the tunnel from the Federal Courthouse to the Haaf garage, which City Hall and the Grain Exchange open onto at junctions, so the smoke checks cover a junction. The streets are drawn on the same grid. Skyway hours are invented. The two landmarks (the Crystal Court and the City Hall rotunda) are real; **the businesses and people are fictional.** Replace them with surveyed data before trusting a route.
+`sql/seed/sample.sql` is development data. The buildings are real downtown buildings, but **their coordinates come from an approximate street grid and the skyway links are a sketch**. It includes the tunnel from the Federal Courthouse to the Haaf garage, which City Hall and the Grain Exchange open onto at junctions, so the tests cover a junction. The streets are drawn on the same grid. Skyway hours are invented. The two landmarks (the Crystal Court and the City Hall rotunda) are real; **the businesses and people are fictional.** Replace them with surveyed data before trusting a route.

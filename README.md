@@ -15,9 +15,8 @@ SkywayHero aims to be a complete guide to the Minneapolis skyway: the buildings 
 Needs Docker with Compose.
 
 ```sh
-scripts/setup                # writes .env with random secrets
-docker compose up -d --build
-scripts/smoke                # optional: checks every page and sign-in
+scripts/setup                         # writes .env with random secrets
+docker compose up -d --build --wait   # returns once the database is ready
 ```
 
 - App: <https://localhost>. Caddy serves `localhost` with its own local certificate authority, so the browser warns once. Accept the warning, or trust the root certificate: `docker compose cp caddy:/data/caddy/pki/authorities/local/root.crt .` and import it into your browser or OS.

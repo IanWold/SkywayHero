@@ -1,5 +1,7 @@
 .env
 node_modules/
-tests/browser/shots/
+tests/shots/
+tests/test-results/
+tests/playwright-report/
 design/
 data/

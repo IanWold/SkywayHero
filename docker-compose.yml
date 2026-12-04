@@ -1,11 +1,12 @@
 # SkywayHero: Postgres holds the data, the logic and the HTML; PostgREST turns
 # HTTP into function calls; Caddy does HTTPS, static files, friendly URLs and SSE.
 #
-#   scripts/setup        # writes .env with fresh secrets
-#   docker compose up    # https://localhost  (mail: http://localhost:8025)
+#   scripts/setup                       # writes .env with fresh secrets
+#   docker compose up -d --build --wait  # https://localhost  (mail: http://localhost:8025)
 #
 # scripts/initdb.sh builds the database (scripts/migrate.sh) when the db volume is
-# first created.
+# first created. This file runs the images as they are, as Railway does (CI runs it
+# alone); docker-compose.override.yml adds the bind mounts for development.
 
 name: skywayhero
 
@@ -26,13 +27,11 @@ services:
       SEED: ${SEED:-true}
     volumes:
       - pgdata:/var/lib/postgresql/data
-      # the image has its own copy; these mounts make edits visible without a rebuild
-      - ./sql:/sql:ro
-      - ./scripts/initdb.sh:/docker-entrypoint-initdb.d/initdb.sh:ro
-      - ./scripts/migrate.sh:/usr/local/bin/migrate:ro
     healthcheck:
-      # TCP only answers once init scripts are done (the init server is socket-only)
-      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "postgres"]
+      # Healthy once it has migrated since it started (sql/api/health/health.sql), so
+      # PostgREST and `up --wait` wait for the deploy's SQL. Over TCP, which only answers
+      # once the init scripts are done (the init server is socket-only).
+      test: ["CMD-SHELL", "psql -h 127.0.0.1 -U postgres -XAtqc 'select api.health()' | grep -qx ok"]
       interval: 2s
       timeout: 3s
       retries: 60
@@ -63,9 +62,6 @@ services:
       - "${HTTP_PORT:-80}:80"
       - "${HTTPS_PORT:-443}:443"
     volumes:
-      # the image has its own copy; these mounts make edits visible without a rebuild
-      - ./caddy:/etc/caddy:ro
-      - ./static:/srv/static:ro
       - caddy_data:/data
       - caddy_config:/config
     depends_on: [postgrest]

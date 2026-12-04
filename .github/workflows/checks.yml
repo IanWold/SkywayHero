@@ -14,6 +14,10 @@ defaults:
   run:
     shell: bash
 
+env:
+  # The images alone, as Railway runs them: without docker-compose.override.yml's bind mounts.
+  COMPOSE_FILE: docker-compose.yml
+
 jobs:
   fresh:
     name: Fresh database
@@ -22,11 +26,12 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
+      # --wait: until the database has migrated (its healthcheck is /health's check).
       - name: Start the stack
         run: |
           scripts/setup
-          docker compose up -d --build
-          timeout 180 bash -c 'until curl -skf -o /dev/null https://localhost/; do sleep 2; done'
+          docker compose up -d --build --wait
+          timeout 60 bash -c 'until curl -skf -o /dev/null https://localhost/health; do sleep 1; done'
 
       - name: Run all the code again, as every deploy does, and check the plpgsql
         run: |
@@ -37,18 +42,31 @@ jobs:
         with:
           node-version: 24
           cache: npm
-          cache-dependency-path: tests/browser/package-lock.json
+          cache-dependency-path: tests/package-lock.json
 
       # The runner image already has the libraries Chromium needs; --with-deps would
       # only upgrade them and add fonts the tests don't use, through apt, which has
       # taken minutes when Ubuntu's mirror is slow. If a library goes missing, Chromium
       # fails to launch and names it: add `npx playwright install-deps chromium` back.
-      - name: Browser tests
-        working-directory: tests/browser
+      - name: Install the tests
+        working-directory: tests
         run: |
           npm ci
           npx playwright install chromium
-          npm test
+
+      - name: Tests
+        working-directory: tests
+        run: npx playwright test
+
+      - name: Test report
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: test-report
+          path: |
+            tests/playwright-report/
+            tests/test-results/
+          retention-days: 7
 
       - name: Logs
         if: failure()
@@ -73,20 +91,37 @@ jobs:
             exit 1
           fi
 
-      - name: Start the stack on the base branch's SQL
+      - name: Start the base branch, with its sample data
         run: |
-          git restore --source="$BASE_SHA" --staged --worktree -- sql
+          git switch --detach "$BASE_SHA"
           scripts/setup
-          docker compose up -d --build
-          timeout 180 bash -c 'until curl -skf -o /dev/null https://localhost/; do sleep 2; done'
+          docker compose up -d --build --wait
 
-      - name: Migrate to this branch's SQL
+      # As a push to main deploys on Railway: new images, and the database migrates itself
+      # as it restarts. --wait fails if it doesn't (the database never turns healthy).
+      - name: Deploy this branch over it
         run: |
-          git restore --source=HEAD --staged --worktree -- sql
-          scripts/apply
+          git switch --detach "$GITHUB_SHA"
+          docker compose up -d --build --wait
+          timeout 60 bash -c 'until curl -skf -o /dev/null https://localhost/health; do sleep 1; done'
 
-      - name: Smoke checks
-        run: scripts/smoke
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: tests/package-lock.json
+
+      - name: Install the tests
+        working-directory: tests
+        run: |
+          npm ci
+          npx playwright install chromium
+
+      # Just the crawl: it reads whatever data is there, and the other tests expect this
+      # branch's sample data, which only a fresh database has.
+      - name: Every page loads on the upgraded database
+        working-directory: tests
+        run: npx playwright test --project=pages
 
       - name: Logs
         if: failure()

@@ -97,6 +97,8 @@
 		}
 	}
 	log_skip /static/*
+	# Health checks (uptime monitors) would fill the log.
+	log_skip /health
 
 	handle_path /static/* {
 		header Cache-Control "public, max-age=300"
@@ -115,6 +117,7 @@
 	rewrite /reviews /rpc/reviews
 	rewrite /help /rpc/help
 	rewrite /support /rpc/support
+	rewrite /health /rpc/health
 	rewrite /admin /rpc/admin
 	rewrite /admin/places/new /rpc/business_edit
 	rewrite /admin/stats /rpc/stats

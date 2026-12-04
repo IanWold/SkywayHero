@@ -60,6 +60,7 @@ set client_min_messages = warning;
 \ir api/business/close.sql
 \ir api/business/edit.sql
 \ir api/business/save.sql
+\ir api/health/health.sql
 \ir api/help/help.sql
 \ir api/home/home.sql
 \ir api/lunch/body.sql
@@ -97,3 +98,7 @@ set client_min_messages = warning;
 \ir security/policies.sql
 \ir security/grants.sql
 \ir jobs/schedule.sql
+
+-- Last: the database has migrated, for /health (sql/api/health/health.sql). Inside
+-- migrate's transaction, so it only commits along with everything above.
+update private.health set migrated_at = now();

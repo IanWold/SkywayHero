@@ -97,6 +97,7 @@ begin
                 'place_results',
                 'building',
                 'route',
+                'health',
                 'help',
                 'support',
                 'login_page',
