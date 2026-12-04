@@ -181,8 +181,7 @@ language sql stable as $$
             'footer',
                 case when map is not null
                     then internal.map_footer()
-                    else '<footer class="container align-center text-light mt-8 mb-8"><small>Minneapolis skyway guide. '
-                        'Map and business data in this build are samples, not surveyed.</small></footer>'
+                    else ''
                 end
         )
     )
