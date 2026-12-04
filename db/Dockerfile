@@ -30,5 +30,8 @@ COPY scripts/initdb.sh /docker-entrypoint-initdb.d/initdb.sh
 COPY scripts/migrate.sh /usr/local/bin/migrate
 COPY scripts/db-start.sh /usr/local/bin/db-start
 
+# cron.log_statement=off: pg_cron would log two lines for every job run (the outbox
+# job runs every 10 s), burying everything else. Runs are still recorded in
+# cron.job_run_details, and a job's error is still logged by its own session.
 ENTRYPOINT ["db-start"]
-CMD ["postgres", "-c", "shared_preload_libraries=pg_net,pg_cron,pg_stat_statements", "-c", "cron.database_name=postgres"]
+CMD ["postgres", "-c", "shared_preload_libraries=pg_net,pg_cron,pg_stat_statements", "-c", "cron.database_name=postgres", "-c", "cron.log_statement=off"]

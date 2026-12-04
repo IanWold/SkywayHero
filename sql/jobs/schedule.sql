@@ -15,3 +15,6 @@ select cron.schedule('purge-request-keys', '30 9 * * *', $$delete from data.requ
 select cron.schedule('save-endpoint-stats', '0 * * * *', 'select internal.save_endpoint_stats()');
 
 select cron.schedule('purge-endpoint-stats', '45 9 * * *', $$delete from data.endpoint_stats where taken_at < now() - interval '90 days'$$);
+
+-- pg_cron records every run (about 10,000 a day, mostly send-email); a week is kept.
+select cron.schedule('purge-cron-runs', '15 9 * * *', $$delete from cron.job_run_details where end_time < now() - interval '7 days'$$);

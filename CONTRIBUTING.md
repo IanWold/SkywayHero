@@ -188,6 +188,7 @@ Things that cost time while building this, with PostgreSQL 17, PostgREST 16.6, M
 - The postgres image stops containers with SIGINT (fast shutdown). `scripts/db-start.sh` turns SIGTERM into SIGINT too: a SIGTERM (smart shutdown) waits for PostgREST's pooled connections to close and ends up killed.
 - The db image's entrypoint is `db-start`. Any command other than `postgres`, such as a replica's clone-then-start script, goes straight to the official entrypoint without migrating.
 - `pg_stat_statements` only collects when it's in `shared_preload_libraries`, which Postgres reads at start. After changing the flags in `db/Dockerfile` (`docker-compose.replicas.yml` repeats them), rebuild and restart the database: `docker compose up -d --build db`.
+- pg_cron logs two lines for every run of every job unless `cron.log_statement` is off, and with the email job every 10 seconds they buried everything else in the database's log, `migrate FAILED` included. It's off in `db/Dockerfile`; a failing job's error is still logged by the job's own session. Runs are still recorded in `cron.job_run_details`, which pg_cron never empties, so `sql/jobs/schedule.sql` purges runs older than a week.
 
 ## Read replicas (CQRS)
 

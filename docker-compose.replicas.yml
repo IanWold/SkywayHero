@@ -41,9 +41,10 @@ services:
       postgres
         -c shared_preload_libraries=pg_net,pg_cron,pg_stat_statements
         -c cron.database_name=postgres
+        -c cron.log_statement=off
         -c "synchronous_standby_names=ANY 2 (replica_1, replica_2)"
         -c synchronous_commit=local
-    # (replaces the image's CMD, so it repeats the preload flags from db/Dockerfile)
+    # (replaces the image's CMD, so it repeats the flags from db/Dockerfile)
 
   db-replica-1:
     <<: *replica
