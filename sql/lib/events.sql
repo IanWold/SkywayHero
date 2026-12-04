@@ -83,8 +83,8 @@ begin
             delete from data.lunch_votes
             where plan_id = pid and user_id = who and business_id = (e.payload ->> 'business_id')::bigint;
         when 'InviteSent' then
-            insert into data.lunch_invites (plan_id, email, invited_by, at)
-            values (pid, e.payload ->> 'email', (e.payload ->> 'invited_by')::bigint, e.at)
+            insert into data.lunch_invites (plan_id, email, user_id, invited_by, at)
+            values (pid, e.payload ->> 'email', who, (e.payload ->> 'invited_by')::bigint, e.at)
             on conflict do nothing;
         else
             null;  -- unknown types are kept but not projected

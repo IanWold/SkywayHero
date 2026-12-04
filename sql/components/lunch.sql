@@ -36,7 +36,7 @@ language sql stable as $$
                     when 'PlanDecided' then '{{who}} picked <strong>{{place}}</strong>'
                     when 'PlanReopened' then '{{who}} reopened voting'
                     when 'PlanCancelled' then '{{who}} cancelled the lunch'
-                    when 'InviteSent' then '{{who}} invited {{email}}'
+                    when 'InviteSent' then '{{who}} invited {{invitee}}'
                     else '{{type}}'
                 end
                 || '</small></li>',
@@ -47,7 +47,7 @@ language sql stable as $$
             'subject', x.subject,
             'place', x.place,
             'building', x.building,
-            'email', e.payload ->> 'email',
+            'invitee', coalesce(x.subject, e.payload ->> 'email'),
             'type', e.type
         )
     )
@@ -411,7 +411,8 @@ language sql stable as $$
 $$;
 
 -- The Who's coming card: everyone in the plan (list items), who hasn't set where
--- they start, and the form to invite someone by email.
+-- they start, and the form to invite someone by username or email. As you type, the
+-- usernames that match show under the box (api.lunch_invite_matches).
 create or replace function internal.whos_coming_card(
     plan_code text,
     n_people int,
@@ -430,9 +431,12 @@ language sql stable as $$
     <form class="mt-4" hx-post="/rpc/lunch_invite" hx-target="#plan" autocomplete="off">
         <input type="hidden" name="code" value="{{code}}">
         <fieldset class="group">
-            <input type="email" name="email" placeholder="coworker@example.com" required aria-label="Email to invite">
+            <input id="invitee" name="invitee" placeholder="Username or email" required aria-label="Username or email to invite"
+                autocapitalize="none" spellcheck="false" aria-controls="invitee-matches"
+                hx-get="/rpc/lunch_invite_matches" hx-vals='{{{vals}}}' hx-trigger="input changed delay:150ms" hx-sync="this:replace" hx-target="#invitee-matches">
             <button type="submit">Invite</button>
         </fieldset>
+        <div id="invitee-matches" class="suggestions" tabindex="-1"></div>
     </form>{{{invited}}}
 </section>$html$,
 
@@ -451,16 +455,43 @@ language sql stable as $$
                     else ''
                 end,
             'code', plan_code,
+            'vals', internal.hx_vals(jsonb_build_object('code', plan_code)),
             'invited',
                 case when invited is not null
                     then internal.tpl(
-                        template => '<p class="text-light"><small>Invited: {{emails}}</small></p>',
-                        vals => jsonb_build_object('emails', array_to_string(invited, ', '))
+                        template => '<p class="text-light"><small>Invited: {{names}}</small></p>',
+                        vals => jsonb_build_object('names', array_to_string(invited, ', '))
                     )
                     else ''
                 end
         )
     )
+$$;
+
+-- The usernames that match what's typed in the invite box, in the list under it (nothing
+-- when none match). Picking one fills the box (static/app.js).
+create or replace function internal.invite_suggestions(usernames text[]) returns text
+language sql stable as $$
+    select
+        case when usernames is not null
+            then internal.tpl(
+                template => '<ul class="unstyled" aria-label="Matching usernames">{{{items}}}</ul>',
+                vals => jsonb_build_object(
+                    'items', (
+                        select string_agg(
+                            internal.tpl(
+                                template => '<li><button type="button" class="ghost small" data-fill="{{name}}">{{{avatar}}} {{name}}</button></li>',
+                                vals => jsonb_build_object('name', n.name, 'avatar', internal.avatar(n.name))
+                            ),
+                            ''
+                            order by n.ord
+                        )
+                        from unnest(usernames) with ordinality n(name, ord)
+                    )
+                )
+            )
+            else ''
+        end
 $$;
 
 -- At the foot of a plan: the organizer can cancel it, anyone else can leave.

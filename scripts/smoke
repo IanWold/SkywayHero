@@ -29,8 +29,8 @@ has() {  # has <path> <text> [curl args...]: the page contains the text
   local page; page="$(curl -sk "${@:3}" "$BASE$1")"
   if grep -qF -- "$2" <<<"$page"; then echo "ok   $1 has $2"; else echo "FAIL $1 is missing $2"; fail=1; fi
 }
-lacks() {  # lacks <path> <text>: the page doesn't contain the text
-  local page; page="$(curl -sk "$BASE$1")"
+lacks() {  # lacks <path> <text> [curl args...]: the page doesn't contain the text
+  local page; page="$(curl -sk "${@:3}" "$BASE$1")"
   if grep -qF -- "$2" <<<"$page"; then echo "FAIL $1 has $2"; fail=1; else echo "ok   $1 lacks $2"; fi
 }
 
@@ -88,6 +88,9 @@ check 200 "/suggest?building=ids-center" -b "$jar"
 check 200 "/suggest?building=ids-center&to_building=baker-center" -b "$jar"
 check 200 "/rpc/lunch_body?code=teamlunch" -b "$jar" -H 'HX-Request: true'
 check 200 "/rpc/lunch_edit?code=teamlunch" -b "$jar" -H 'HX-Request: true'
+# The invite box suggests usernames: not anyone already in the plan (Alice, Bob and Carol).
+has   "/rpc/lunch_invite_matches?code=teamlunch&invitee=d" 'data-fill="Dave"' -b "$jar"
+lacks "/rpc/lunch_invite_matches?code=teamlunch&invitee=b" 'data-fill="Bob"' -b "$jar"
 check 200 /reviews -b "$jar"
 
 exit "$fail"

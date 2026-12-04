@@ -47,14 +47,15 @@ begin
     end if;
 
     -- Subscribe to this plan's topic; on "changed", refetch the body from the primary.
-    -- Not while you're editing the details in the header, which the refetch would
-    -- wipe: Save and Cancel bring the plan up to date afterwards.
+    -- static/app.js drops the refetch while you're editing the details in the header or
+    -- typing in the invite box, which it would wipe: Save, Cancel and Invite bring the
+    -- plan up to date afterwards.
     return internal.page(
         title => p.title,
         body => internal.tpl(
             template => $html$
 <div class="lunch" hx-ext="sse" sse-connect="/.well-known/mercure?match=lunch/{{id}}">
-    <div id="plan" hx-get="/rpc/lunch_body?code={{code}}" hx-trigger="sse:changed[!document.querySelector('#plan .plan-edit')]" hx-headers='{"X-Fresh": "1"}'>{{{body}}}</div>
+    <div id="plan" hx-get="/rpc/lunch_body?code={{code}}" hx-trigger="sse:changed" hx-headers='{"X-Fresh": "1"}'>{{{body}}}</div>
 </div>$html$,
 
             vals => jsonb_build_object('id', p.id, 'code', p.code, 'body', api.lunch_body(code))

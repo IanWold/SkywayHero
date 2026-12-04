@@ -106,6 +106,7 @@ begin
                 'lunch_cancel',
                 'lunch_update',
                 'lunch_invite',
+                'lunch_invite_matches',
                 'business_edit',
                 'business_save',
                 'business_close',

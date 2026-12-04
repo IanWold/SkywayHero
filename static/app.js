@@ -1,4 +1,5 @@
-// SkywayHero's browser glue: toasts, the copy-link button and the map. Everything else is htmx.
+// SkywayHero's browser glue: toasts, the copy-link button, holding a lunch plan's live updates
+// while you type, suggestions under a text box and the map. Everything else is htmx.
 // Oat (toasts) and Panzoom (the map) load before this file.
 (function () {
   "use strict";
@@ -39,6 +40,48 @@
     navigator.clipboard.writeText(url).then(
       () => toast("Link copied: " + url),
       () => toast(url));
+  });
+
+  // A lunch plan refetches itself on each live update (api.lunch). Drop the refetch while you're
+  // editing the plan's details or typing in the invite box, which it would wipe, including one
+  // that was already on its way when you started.
+  document.body.addEventListener("htmx:beforeSwap", (event) => {
+    if (event.detail.requestConfig?.elt?.id !== "plan") return;  // only the plan's own refetch
+    if (document.querySelector("#plan .plan-edit") || document.getElementById("invitee")?.value) {
+      event.detail.shouldSwap = false;
+    }
+  });
+
+  // Suggestions under a text box, like the usernames to invite to lunch: htmx fills the list
+  // (class "suggestions", named by the box's aria-controls) as you type. Picking one fills the
+  // box. The down arrow goes into the list, up and down move through it, and Escape closes it.
+  function suggestionBox(list) {
+    return document.querySelector(`[aria-controls="${list.id}"]`);
+  }
+
+  document.addEventListener("click", (event) => {
+    const option = event.target.closest(".suggestions [data-fill]");
+    if (!option) return;
+    const list = option.closest(".suggestions");
+    const box = suggestionBox(list);
+    box.value = option.dataset.fill;
+    list.replaceChildren();
+    box.focus();
+  });
+
+  document.addEventListener("keydown", (event) => {
+    const controls = event.target.getAttribute?.("aria-controls");
+    const list = event.target.closest?.(".suggestions") || (controls && document.getElementById(controls));
+    if (!list?.classList.contains("suggestions")) return;
+    const options = [...list.querySelectorAll("[data-fill]")];
+    if (!options.length) return;
+    const box = suggestionBox(list);
+    const at = options.indexOf(document.activeElement);
+    if (event.key === "ArrowDown") options[Math.min(at + 1, options.length - 1)].focus();
+    else if (event.key === "ArrowUp" && at >= 0) (at > 0 ? options[at - 1] : box).focus();
+    else if (event.key === "Escape") { list.replaceChildren(); box.focus(); }
+    else return;
+    event.preventDefault();
   });
 
   // The map fills the window and pans and zooms like a street map. The top bar and a panel down

@@ -105,11 +105,33 @@ try {
     .some(li => li.textContent.includes(name) && li.querySelector('[aria-label="Votes from Bob"]')), [sugg, first], { timeout: 8000 });
   ok('alice sees bob vote for', first);
 
-  // Toast from an HX-Trigger header
-  await bob.fill('form[hx-post="/rpc/lunch_invite"] input[name=email]', 'carol@example.com');
-  await bob.click('form[hx-post="/rpc/lunch_invite"] button');
-  await bob.waitForSelector('.toast');
+  // Bob starts typing in the invite box and the matching usernames show under it; a live
+  // update (Alice votes) doesn't wipe what he's typed. He picks Carol, and the toast comes
+  // from an HX-Trigger header
+  // key by key, like a person: htmx wires up a swapped-in box a moment after the swap
+  await bob.locator('#invitee').pressSequentially('ca', { delay: 100 });
+  await bob.waitForSelector('#invitee-matches button[data-fill="Carol"]');
+  ok('invite box suggests:', (await bob.textContent('#invitee-matches')).trim());
+  await alice.click(`${sugg}:has-text("${first}") button[hx-post="/rpc/lunch_vote"]`);
+  await alice.waitForSelector(`${sugg}:has-text("${first}") button[aria-pressed="true"]`);
+  await bob.waitForTimeout(2000);  // the live update arrives in well under a second
+  if (await bob.inputValue('#invitee') !== 'ca' || !await bob.isVisible('#invitee-matches button[data-fill="Carol"]')) {
+    throw new Error('a live update wiped the invite box');
+  }
+  ok('live update kept the invite box');
+  await bob.click('#invitee-matches button[data-fill="Carol"]');
+  if (await bob.inputValue('#invitee') !== 'Carol') throw new Error("picking Carol didn't fill the invite box");
+  await bob.click('form[hx-post="/rpc/lunch_invite"] button[type=submit]');
+  await bob.waitForSelector('.toast:has-text("Invite sent to Carol.")');
   ok('toast:', (await bob.textContent('.toast')).trim());
+
+  // And someone without an account, by email, once the plan shows Carol's invite (the toast
+  // comes before the swap)
+  await bob.waitForSelector('#plan :text("Invited: Carol")');
+  await bob.locator('#invitee').pressSequentially('erin@example.com', { delay: 20 });
+  await bob.press('#invitee', 'Enter');
+  await bob.waitForSelector('#plan :text("Invited: Carol, erin@example.com")');
+  ok('invited by username and by email');
 
   // Alice picks; Bob sees the decision and his walk
   alice.once('dialog', d => d.accept());

@@ -47,7 +47,11 @@ begin
         left join data.buildings bl on bl.id = lp.start_building_id
     where lp.plan_id = p.id;
 
-    select array_agg(i.email order by i.at) into invited from data.lunch_invites i where i.plan_id = p.id;
+    select array_agg(coalesce(u.username, i.email) order by i.at)
+    into invited
+    from data.lunch_invites i
+        left join data.users u on u.id = i.user_id
+    where i.plan_id = p.id;
 
     if p.status = 'open' then
         -- Where to: suggestions plus anything already voted for

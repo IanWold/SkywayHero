@@ -69,6 +69,7 @@ set client_min_messages = warning;
 \ir api/lunch/edit.sql
 \ir api/lunch/home.sql
 \ir api/lunch/invite.sql
+\ir api/lunch/invite_matches.sql
 \ir api/lunch/join.sql
 \ir api/lunch/leave.sql
 \ir api/lunch/lunch.sql
