@@ -31,6 +31,8 @@ begin
             'max_walk_minutes', lunch_update.max_walk
         )
     );
+
     perform internal.flash('Details saved.');
+    
     return api.lunch_body(lunch_update.code);
 end $$;

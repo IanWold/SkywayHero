@@ -84,17 +84,18 @@ begin
     if internal.uid() is null then
         return '';
     end if;
-    -- Row-level security: only plans you take part in.
-    select *
-    into p
-    from data.lunch_plans x
-    where x.status = 'open'
-        and (x.lunch_at at time zone 'America/Chicago')::date = (now() at time zone 'America/Chicago')::date
-    order by x.lunch_at
-    limit 1;
+    
+    select * into p
+        from data.lunch_plans x
+        where x.status = 'open'
+            and (x.lunch_at at time zone 'America/Chicago')::date = (now() at time zone 'America/Chicago')::date
+        order by x.lunch_at
+        limit 1;
+
     if p.id is null then
         return '';
     end if;
+    
     return internal.tpl(
         template => $html$<a class="button outline lunch-status" href="/lunch/{{code}}" aria-label="{{title}}, today at {{time}}, voting"><strong>{{title}}</strong><span>{{time}}</span>{{{badge}}}</a>$html$,
         vals => jsonb_build_object(

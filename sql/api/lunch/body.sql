@@ -22,6 +22,7 @@ begin
     if p.id is null then
         return '<p class="text-light">You''re not part of this lunch.</p>';
     end if;
+
     is_owner := p.owner_id = me;
 
     -- Who's coming, and who hasn't set where they start
@@ -41,20 +42,18 @@ begin
             order by lp.joined_at
         ),
         array_agg(u.username order by lp.joined_at) filter (where lp.start_building_id is null)
-    into n_people, n_started, people, missing
-    from data.lunch_participants lp
-        join data.users u on u.id = lp.user_id
-        left join data.buildings bl on bl.id = lp.start_building_id
-    where lp.plan_id = p.id;
+        into n_people, n_started, people, missing
+        from data.lunch_participants lp
+            join data.users u on u.id = lp.user_id
+            left join data.buildings bl on bl.id = lp.start_building_id
+        where lp.plan_id = p.id;
 
-    select array_agg(coalesce(u.username, i.email) order by i.at)
-    into invited
-    from data.lunch_invites i
-        left join data.users u on u.id = i.user_id
-    where i.plan_id = p.id;
+    select array_agg(coalesce(u.username, i.email) order by i.at) into invited
+        from data.lunch_invites i
+            left join data.users u on u.id = i.user_id
+        where i.plan_id = p.id;
 
     if p.status = 'open' then
-        -- Where to: suggestions plus anything already voted for
         with s as (
             select * from internal.lunch_suggestions(p.id)
         ),
@@ -121,15 +120,13 @@ begin
         from ranked r;
 
         main := internal.where_to_card(p.max_walk_minutes, items, n_started);
-
     elsif p.status = 'decided' then
-        -- Where we're going, and everyone's walk there
         select b.slug, b.name, c.name as category, b.building_id, bl.slug as building_slug, bl.name as building
-        into dest
-        from data.businesses b
-            join data.categories c on c.id = b.category_id
-            join data.buildings bl on bl.id = b.building_id
-        where b.id = p.decided_business_id;
+            into dest
+            from data.businesses b
+                join data.categories c on c.id = b.category_id
+                join data.buildings bl on bl.id = b.building_id
+            where b.id = p.decided_business_id;
 
         select string_agg(
             internal.walk_there_row(
@@ -142,16 +139,16 @@ begin
             ''
             order by lp.joined_at
         )
-        into items
-        from data.lunch_participants lp
-            join data.users u on u.id = lp.user_id
-            left join data.buildings sb on sb.id = lp.start_building_id
-            left join lateral (
-                select tw.seconds
-                from internal.walk_times(lp.start_building_id, p.lunch_at) tw
-                where tw.node_id = dest.building_id
-            ) w on true
-        where lp.plan_id = p.id;
+            into items
+            from data.lunch_participants lp
+                join data.users u on u.id = lp.user_id
+                left join data.buildings sb on sb.id = lp.start_building_id
+                left join lateral (
+                    select tw.seconds
+                    from internal.walk_times(lp.start_building_id, p.lunch_at) tw
+                    where tw.node_id = dest.building_id
+                ) w on true
+            where lp.plan_id = p.id;
 
         main := internal.decision_card(
             plan_code => p.code,
@@ -163,21 +160,20 @@ begin
             building => dest.building,
             walks_html => items
         );
-
     else
         main := '<section class="card"><p class="text-light">This lunch was cancelled.</p></section>';
     end if;
 
     -- What has happened, newest first
     select string_agg(x.html, '' order by x.id desc)
-    into activity
-    from (
-        select e.id, internal.describe_event(e) as html
-        from data.events e
-        where e.stream = 'lunch:' || p.id
-        order by e.id desc
-        limit 25
-    ) x;
+        into activity
+        from (
+            select e.id, internal.describe_event(e) as html
+            from data.events e
+            where e.stream = 'lunch:' || p.id
+            order by e.id desc
+            limit 25
+        ) x;
 
     return internal.plan_head(p) || internal.tpl(
         template => $html$

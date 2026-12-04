@@ -11,6 +11,8 @@ begin
     elsif p.status <> 'decided' then
         return internal.reject('Voting is already open.');
     end if;
+
     perform internal.emit('lunch:' || p.id, 'PlanReopened', '{}');
+    
     return api.lunch_body(lunch_reopen.code);
 end $$;

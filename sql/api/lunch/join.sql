@@ -7,11 +7,13 @@ declare
     me bigint := internal.uid();
 begin
     select * into t from internal.plan_teaser(lunch_join.code);
+
     if not found then
         return internal.reject('That lunch doesn''t exist.');
     elsif t.status = 'cancelled' then
         return internal.reject('This lunch was cancelled.');
     end if;
+
     if not internal.in_plan(t.id) then
         perform internal.emit(
             e_stream => 'lunch:' || t.id,
@@ -22,6 +24,8 @@ begin
             )
         );
     end if;
+
     perform internal.redirect('/lunch/' || lunch_join.code);
+    
     return '';
 end $$;

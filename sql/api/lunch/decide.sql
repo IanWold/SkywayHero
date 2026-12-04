@@ -11,15 +11,15 @@ begin
     if err is not null then
         return internal.reject(err);
     end if;
+
     select b.name into place from data.live_businesses b where b.id = lunch_decide.business_id;
+
     if place is null then
         return internal.reject('That place is no longer listed.');
     end if;
 
     perform internal.emit('lunch:' || p.id, 'PlanDecided', jsonb_build_object('business_id', lunch_decide.business_id));
 
-    -- Tell everyone else, at their primary address. The outbox rows commit (or roll
-    -- back) with the decision.
     perform internal.queue_mail(
         to_email => e.email,
         subject => 'Lunch is at ' || place,

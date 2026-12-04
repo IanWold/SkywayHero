@@ -11,11 +11,14 @@ begin
     end if;
 
     p := internal.my_plan(code);
+
     if p.id is null then
         select * into t from internal.plan_teaser(code);
+        
         if not found then
             return internal.not_found('lunch plan');
         end if;
+
         return internal.page(
             title => t.title,
             body => internal.tpl(

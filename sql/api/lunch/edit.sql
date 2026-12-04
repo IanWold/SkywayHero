@@ -11,5 +11,6 @@ begin
     elsif p.status = 'cancelled' then
         return internal.reject('This lunch was cancelled.');
     end if;
+    
     return internal.plan_head(p, true);
 end $$;

@@ -12,7 +12,6 @@ begin
         return internal.reject('That place is no longer listed.');
     end if;
 
-    -- Toggle
     perform internal.emit(
         e_stream => 'lunch:' || p.id,
         e_type =>
@@ -26,5 +25,6 @@ begin
             end,
         e_payload => jsonb_build_object('user_id', internal.uid(), 'business_id', lunch_vote.business_id)
     );
+
     return api.lunch_body(lunch_vote.code);
 end $$;

@@ -9,6 +9,7 @@ begin
     if err is not null then
         return internal.reject(err);
     end if;
+
     perform internal.emit(
         e_stream => 'lunch:' || p.id,
         e_type => 'ParticipantMoved',
@@ -17,5 +18,6 @@ begin
             'start_building_id', nullif(lunch_set_start.building_id, '')::bigint
         )
     );
+    
     return api.lunch_body(lunch_set_start.code);
 end $$;

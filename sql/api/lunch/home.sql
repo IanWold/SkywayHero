@@ -10,20 +10,18 @@ begin
         return internal.page('Lunch', internal.login_prompt('plan lunch with coworkers', '/lunch'));
     end if;
 
-    -- Row-level security: only plans you take part in are visible.
-    select string_agg(internal.plan_row(p), '' order by p.lunch_at)
-    into upcoming
-    from data.lunch_plans p
-    where p.lunch_at >= now() - interval '3 hours' and p.status <> 'cancelled';
-    select string_agg(internal.plan_row(p), '' order by p.lunch_at desc)
-    into past
-    from (
-        select *
+    select string_agg(internal.plan_row(p), '' order by p.lunch_at) into upcoming
         from data.lunch_plans p
-        where p.lunch_at < now() - interval '3 hours' or p.status = 'cancelled'
-        order by p.lunch_at desc
-        limit 10
-    ) p;
+        where p.lunch_at >= now() - interval '3 hours' and p.status <> 'cancelled';
+
+    select string_agg(internal.plan_row(p), '' order by p.lunch_at desc) into past
+        from (
+            select *
+            from data.lunch_plans p
+            where p.lunch_at < now() - interval '3 hours' or p.status = 'cancelled'
+            order by p.lunch_at desc
+            limit 10
+        ) p;
 
     return internal.account_page(
         title => 'Lunch',

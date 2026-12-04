@@ -9,6 +9,8 @@ begin
     if err is not null then
         return internal.reject(err);
     end if;
+
     perform internal.emit('lunch:' || p.id, 'PlanCancelled', '{}');
+    
     return api.lunch_body(lunch_cancel.code);
 end $$;

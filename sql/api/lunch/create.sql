@@ -11,10 +11,13 @@ declare
 begin
     -- Idempotent: a double submit finds the key and goes to the plan the first one made.
     insert into data.request_keys (key, user_id) values (lunch_create.request_key, me)
-    on conflict (key) do nothing;
+        on conflict (key) do nothing;
+
     if not found then
         select rk.result into prior from data.request_keys rk where rk.key = lunch_create.request_key;
+
         perform internal.redirect(coalesce(prior, '/lunch'));
+        
         return '';
     end if;
 
@@ -26,6 +29,7 @@ begin
 
     pid := nextval('data.lunch_plan_ids');
     c := internal.random_code(8);
+
     perform internal.emit(
         e_stream => 'lunch:' || pid,
         e_type => 'PlanCreated',
@@ -37,6 +41,7 @@ begin
             'max_walk_minutes', lunch_create.max_walk
         )
     );
+
     perform internal.emit(
         e_stream => 'lunch:' || pid,
         e_type => 'ParticipantJoined',
@@ -47,6 +52,8 @@ begin
     );
 
     update data.request_keys set result = '/lunch/' || c where key = lunch_create.request_key;
+
     perform internal.redirect('/lunch/' || c);
+
     return '';
 end $$;
