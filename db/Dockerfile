@@ -1,6 +1,7 @@
-# Postgres 17 with the two extensions the official image lacks, plus the app's SQL.
-#   pg_net  (async HTTP from SQL: Mercure publishes, email API calls) - built from source
-#   pg_cron (scheduled jobs: outbox sender, read-model refresh, purges) - from the PGDG apt repo
+# Postgres 17 with the extensions the official image lacks, plus the app's SQL.
+#   pg_net        (async HTTP from SQL: Mercure publishes, email API calls) - built from source
+#   pg_cron       (scheduled jobs: outbox sender, read-model refresh, purges) - from the PGDG apt repo
+#   plpgsql_check (checks plpgsql functions without running them; scripts/apply) - from the PGDG apt repo
 # Build context: the repository root (docker-compose.yml, Railway: RAILWAY_DOCKERFILE_PATH=db/Dockerfile).
 
 FROM postgres:17 AS build
@@ -18,7 +19,7 @@ RUN set -eux; \
     apt-get update; \
     # the curl runtime library is libcurl4 or libcurl4t64 depending on the Debian release
     curl_pkg="$(apt-cache pkgnames libcurl4 | grep -E '^libcurl4(t64)?$' | head -n1)"; \
-    apt-get install -y --no-install-recommends postgresql-17-cron "$curl_pkg"; \
+    apt-get install -y --no-install-recommends postgresql-17-cron postgresql-17-plpgsql-check "$curl_pkg"; \
     rm -rf /var/lib/apt/lists/*
 COPY --from=build /out/ /
 

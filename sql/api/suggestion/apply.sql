@@ -7,6 +7,7 @@ declare
     s data.suggestions;
 begin
     select * into s from data.suggestions x where x.id = suggestion_apply.id and x.status = 'open' for update;
+    
     if not found then
         return internal.reject('Nothing to apply (or you are not an admin).');
     elsif internal.suggestion_change(s) is null then
@@ -32,6 +33,8 @@ begin
     update data.suggestions x
     set status = 'applied', resolved_by = internal.uid(), resolved_at = now()
     where x.id = s.id;
+
     perform internal.flash('Applied.');
+
     return internal.suggestion_queue();
 end $$;

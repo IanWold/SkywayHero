@@ -28,7 +28,7 @@ jobs:
           docker compose up -d --build
           timeout 180 bash -c 'until curl -skf -o /dev/null https://localhost/; do sleep 2; done'
 
-      - name: Run all the code again, as every deploy does
+      - name: Run all the code again, as every deploy does, and check the plpgsql
         run: |
           scripts/apply 2>&1 | tee apply.log
           if grep '^warning:' apply.log; then exit 1; fi

@@ -10,10 +10,11 @@ create or replace function api.suggestion_new(
 returns api."text/html"
 language plpgsql stable as $$
 declare
-    t       record;
+    t record;
     heading text;
 begin
     t := internal.suggestion_target(place, building, to_building, review);
+    
     if t.kind is null then
         return internal.not_found(
             what =>
@@ -25,7 +26,9 @@ begin
                 end
         );
     end if;
+
     heading := case when t.kind = 'review' then 'Report a review' else 'Suggest an edit' end;
+    
     if internal.uid() is null then
         return internal.page(
             title => heading,

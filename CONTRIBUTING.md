@@ -44,7 +44,7 @@ The backlog is the repository's GitHub issues. Each feature issue has a "Keep it
 ├── .github/workflows/checks.yml  CI for pull requests (see Testing)
 ├── docker-compose.yml            db, postgrest, caddy (Mercure), mailpit
 ├── docker-compose.replicas.yml   optional: two read replicas + their PostgRESTs
-├── db/Dockerfile                 postgres:17 + pg_net + pg_cron + sql/ (built from the repo root)
+├── db/Dockerfile                 postgres:17 + pg_net + pg_cron + plpgsql_check + sql/ (built from the repo root)
 ├── caddy/
 │   ├── Dockerfile                Caddy with Mercure + Caddyfile + static/
 │   ├── Caddyfile                 site, friendly URLs, Mercure hub, 401 → /login, error pages
@@ -76,8 +76,8 @@ Everything in `lib/` and `components/` lives in the `internal` schema, which isn
 
 The database has two kinds of SQL. **Migrations** (`sql/migrations/`) change tables and run once each, in order; `private.schema_migrations` records which have run, with a checksum. **Code** (everything `sql/code.sql` includes: views, functions, triggers, policies, grants, jobs) is re-created on every run. `scripts/migrate.sh` applies pending migrations and then all of the code in one transaction, so a deploy either lands completely or rolls back. It runs every time the database starts and from `scripts/apply`.
 
-- **Change an endpoint or helper:** edit the file, then `scripts/apply sql/api/place/place.sql` to reload just that file (plus the grants, and PostgREST's schema cache). `scripts/apply` with no arguments runs the full migrate.
-- **Add an endpoint:** for `/rpc/<resource>_<action>`, create `sql/api/<resource>/<action>.sql` with `create or replace function api.<resource>_<action>(...) returns api."text/html"` (a page named after its resource, like `api.lunch`, is `sql/api/lunch/lunch.sql`). Add an `\ir` line for it to `sql/code.sql` and apply it. `scripts/apply` warns about any file `code.sql` doesn't include. Anonymous users can call it unless you add its name to the members-only list in `sql/security/grants.sql`. For a friendly URL, add a `rewrite` in `caddy/Caddyfile`.
+- **Change an endpoint or helper:** edit the file, then `scripts/apply sql/api/place/place.sql` to reload just that file (plus the grants, and PostgREST's schema cache). `scripts/apply` with no arguments runs the full migrate. Either way it then checks every plpgsql function (see Testing).
+- **Add an endpoint:** for `/rpc/<resource>_<action>`, create `sql/api/<resource>/<action>.sql` with `create or replace function api.<resource>_<action>(...) returns api."text/html"` (a page named after its resource, like `api.lunch`, is `sql/api/lunch/lunch.sql`). Add an `\ir` line for it to `sql/code.sql` and apply it. `scripts/apply` warns about any file `code.sql` doesn't include. Only signed-in people can call it until you add its name to the list of endpoints anyone can call in `sql/security/grants.sql`. For a friendly URL, add a `rewrite` in `caddy/Caddyfile`.
 - **Change tables:** `scripts/new-migration add cuisine to businesses` creates `sql/migrations/0002_add_cuisine_to_businesses.sql`. Write the `alter table` (and any data fix) there, then run `scripts/apply`. Never edit a migration that has run anywhere: migrate refuses, and a fix goes in a new migration. Views and row-level security policies are dropped before migrations run and re-created after, so a migration can change any column they use. Migrations run inside a transaction, so `create index concurrently` isn't available. Keep `sql/` in git: with the data, logic and templates all in Postgres, `pg_dump` is a full backup and `sql/` is the source.
 - **psql:** `scripts/psql`, or `scripts/psql -c "select * from data.outbox order by id desc limit 5"`
 - **Make someone an admin:** `scripts/psql -c "update data.users set is_admin = true where username = 'you'"`
@@ -111,6 +111,7 @@ How the SQL is laid out; `sql/components/route.sql` and `sql/api/place/places.sq
 
 ## Testing
 
+- **`scripts/apply`:** after loading the code, it reads every plpgsql function with [plpgsql_check](https://github.com/okbob/plpgsql_check) without running it, and prints a `warning:` line for each problem: a misspelt column or table, an ambiguous name, a call that matches no function, an unused variable, a value of the wrong type. Line numbers count from the function's opening `$$`. Fix them all: CI fails on any. It leaves out "marked as STABLE, but expression is VOLATILE", since pages are `stable` and still set response headers. The extension is created in a transaction that's rolled back, so it's only ever in the image, never in a database. With an image from before it was added, `scripts/apply` says so: `docker compose up -d --build db`.
 - **`scripts/smoke`:** every page renders, sign-in works, errors get the plain pages, and routes and Connects to lists go through junctions. Needs the sample data. Run it after any change.
 - **`tests/browser`:** search as you type and by kind, then two browsers plan one lunch: join from the link, live updates over SSE, editing the details while a live update arrives, voting, inviting by username from the suggestions (while a live update arrives) and by email, a toast, deciding, a review. Run it after changing pages, htmx attributes, `static/`, Caddy or Mercure. Set up once with `cd tests/browser && npm install && npx playwright install chromium`, then `npm test` (`BASE=…` for another address, `SCREENSHOTS=shots` to save screenshots). It adds a lunch plan and a review; `scripts/reset --yes` cleans up.
 - **`tests/railway-sim/compose.yml`:** the Railway setup on your machine: images only, `*.railway.internal` names, `lost+found` in the volume, plain HTTP on port 8081. Use it after changing the Dockerfiles, `scripts/db-start.sh`, `scripts/initdb.sh`, `scripts/migrate.sh` or the Caddy config. Instructions are at the top of the file.
@@ -119,7 +120,7 @@ How the SQL is laid out; `sql/components/route.sql` and `sql/api/place/places.sq
 
 **CI** (`.github/workflows/checks.yml`) runs on every pull request, in two parallel jobs:
 
-- The stack on a fresh database (all the code run a second time, as every deploy does, with no file missing from `sql/code.sql`), then the smoke checks and browser tests
+- The stack on a fresh database (all the code run a second time, as every deploy does, with no file missing from `sql/code.sql` and nothing for plpgsql_check to report), then the smoke checks and browser tests
 - An upgrade from the base branch's database to the branch's SQL, then the smoke checks, and a check that no migration that has run was edited, renamed or deleted.
 
 ## Design decisions
@@ -141,12 +142,12 @@ How the SQL is laid out; `sql/components/route.sql` and `sql/api/place/places.sq
 Things that cost time while building this, with PostgreSQL 17, PostgREST 16.6, Mercure 1.1.6 on Caddy 2.11 and pg_net 0.20.5.
 
 **SQL**
-- A `language sql` function is checked against what it references when it is created; plpgsql isn't. That is why `sql/code.sql` loads views and `lib/` before `components/` and `api/`.
+- A `language sql` function is checked against what it references when it is created; plpgsql isn't. That is why `sql/code.sql` loads views and `lib/` before `components/` and `api/`. `scripts/apply` checks the plpgsql with plpgsql_check instead.
 - In `format()`, a literal `%` must be written `%%`. It's left for SQL, headers and other text that isn't HTML; it also prints a boolean as `t` or `f`, where a template's `jsonb` value gives `true` or `false`.
 - `jsonb_build_object` writes a timestamp in JSON's ISO form, not the way Postgres prints it, so format dates with `to_char` before they go in a template.
 - Declare SQL components `stable`, not `immutable`. They call `jsonb_build_object`, which is `stable`, and Postgres only inlines a function into its caller when it calls nothing more volatile than itself; one that isn't inlined costs several microseconds a call, which adds up in lists.
 - The string `'$$'` inside a `$$`-quoted function body ends the body. Use another tag, `$fn$ … $fn$`, as `sql/api/business/edit.sql` does.
-- In plpgsql, parameters and variables shadow column names. Qualify parameters with the function name (`place.slug`) and avoid variable names such as `rows` or `name`.
+- In plpgsql, parameters and variables shadow column names. Qualify parameters with the function name (`place.slug`) and avoid variable names such as `rows` or `name`. `scripts/apply` reports a name that's ambiguous.
 - A `select *` view keeps the column list it had when it was created, which is why views are re-created on every migrate.
 - While migrations run, the views in `data` don't exist (they're dropped first), and on a fresh database neither do the functions and triggers in `sql/code.sql`. So a trigger that may fire during a migration reads the tables, as `internal.link_fill` does, and a migration that adds buildings, junctions or skyway links does what their triggers would: makes the `data.skyway_nodes` row, puts a link's lower id first and fills in its walk time.
 - `scripts/migrate.sh` re-creates functions but never drops them. A function you remove stays in the database (an endpoint stays reachable), and `create or replace` with different parameters makes a second function beside the old one, so calls become ambiguous. Drop the old one in a migration, as `sql/migrations/0002_redesign_kinds_of_places.sql` does.
@@ -158,7 +159,7 @@ Things that cost time while building this, with PostgreSQL 17, PostgREST 16.6, M
 - Don't name function parameters after reserved query parameters (`select`, `order`, `limit`, `offset` and the like). `from` and `to` are awkward in SQL, hence `start` and `dest` in `api.route`.
 - GET runs in a read-only transaction: page functions are `stable` and never write; commands are POST.
 - `Accept: */*`, which htmx sends, gets JSON back. Caddy forces `Accept: text/html` on `/rpc/*`, so an endpoint that returns anything else (an `.ics` file, say) needs an exception.
-- Calling a members-only function anonymously is a 401, which Caddy turns into a redirect to sign-in. A signed-in caller without permission gets a 403.
+- Calling a members-only function anonymously (any not listed in `sql/security/grants.sql` as one anyone can call) is a 401, which Caddy turns into a redirect to sign-in. A signed-in caller without permission gets a 403.
 - The session token's `sub` claim is a string (`internal.start_session`), as the JWT spec requires; keep it that way.
 
 **htmx**

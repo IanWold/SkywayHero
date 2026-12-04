@@ -20,7 +20,7 @@ Read these first:
 
 ## Checking your work
 
-1. `scripts/apply` (or `scripts/reset --yes` for a fresh database with sample data).
+1. `scripts/apply` (or `scripts/reset --yes` for a fresh database with sample data). Fix every `warning:` it prints, including plpgsql_check's findings: CI fails on them.
 2. `scripts/smoke`.
 3. `tests/browser` (`npm test`) for anything touching pages, htmx, `static/`, Caddy or live updates.
 4. `tests/railway-sim/compose.yml` for the Dockerfiles, `scripts/db-start.sh`, `scripts/initdb.sh`, `scripts/migrate.sh` or the Caddy config.

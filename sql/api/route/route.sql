@@ -12,7 +12,7 @@ declare
     b      data.buildings;
     r      record;
     result text := '';
-    ids    bigint[] := '{}';
+    ids    bigint[] := '{}'::bigint[];
 begin
     if start = '' then
         select bl.slug into start from data.buildings bl where bl.id = internal.my_home();

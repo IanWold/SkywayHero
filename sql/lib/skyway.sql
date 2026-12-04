@@ -115,12 +115,11 @@ create or replace function internal.walk_times(
 returns table (node_id bigint, seconds int, prev_id bigint, link_id bigint)
 language plpgsql stable as $$
 declare
-    dist  int[] := '{}';
-    prev  bigint[] := '{}';
-    via   bigint[] := '{}';
-    seen  boolean[] := '{}';
+    dist  int[] := '{}'::int[];
+    prev  bigint[] := '{}'::bigint[];
+    via   bigint[] := '{}'::bigint[];
+    seen  boolean[] := '{}'::boolean[];
     u     int;
-    i     int;
     e     record;
 begin
     if start_id is null then

@@ -6,6 +6,9 @@
 #
 # Migrations (sql/migrations/) only run through the first form, so each is
 # applied once and recorded. Create one with scripts/new-migration.
+#
+# Either way it then checks every plpgsql function, and warns about files that
+# sql/code.sql doesn't include. CI fails on any line starting with "warning:".
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -31,6 +34,53 @@ included="$(sed -n 's|^\\ir \(.*\)|sql/\1|p' sql/code.sql)"
 while IFS= read -r f; do
   grep -qxF "$f" <<<"$included" || echo "warning: $f is not included by sql/code.sql" >&2
 done < <(find sql -name '*.sql' ! -path 'sql/seed/*' ! -path 'sql/migrations/*' ! -name code.sql | sort)
+
+# Postgres checks plpgsql only when it runs, so plpgsql_check reads every function
+# now: a misspelt column, an ambiguous name or a bad call is an error here instead
+# of on the page. Its extension is created in a transaction that's rolled back, so
+# it's never left in the database. Pages are `stable` but set response headers
+# with set_config, which is volatile, so that warning is left out.
+docker compose exec -T db psql -X -q -At -v ON_ERROR_STOP=1 -U postgres >&2 <<'SQL'
+select exists (select 1 from pg_available_extensions where name = 'plpgsql_check') as available
+\gset
+\if :available
+begin;
+create extension plpgsql_check;
+-- warning: api.route(text,text), body line 8: ... (lines count from the opening $$)
+select format(
+    'warning: %s%s: %s%s%s',
+    p.oid::regprocedure,
+    coalesce(', body line ' || c.lineno, ''),
+    case when c.level not like 'warning%' then c.level || ': ' end,
+    c.message,
+    coalesce(' (' || c.detail || ')', '')
+)
+from pg_proc p
+    join pg_namespace n on n.oid = p.pronamespace
+    join pg_language l on l.oid = p.prolang
+    left join lateral (
+        select t.tgrelid, t.tgnewtable, t.tgoldtable
+        from pg_trigger t
+        where t.tgfoid = p.oid
+        limit 1
+    ) t on true
+    cross join lateral plpgsql_check_function_tb(
+        funcoid => p.oid,
+        relid => coalesce(t.tgrelid, 0),
+        fatal_errors => false,
+        security_warnings => true,
+        newtable => t.tgnewtable,
+        oldtable => t.tgoldtable
+    ) c
+where n.nspname in ('api', 'internal', 'private', 'data')
+    and l.lanname = 'plpgsql'
+    and c.message <> 'routine is marked as STABLE, but expression is VOLATILE'
+order by n.nspname, p.proname, c.lineno;
+rollback;
+\else
+\echo 'warning: the database image has no plpgsql_check, so plpgsql wasn''t checked. Rebuild it: docker compose up -d --build db'
+\endif
+SQL
 
 if docker compose ps --services --status running | grep -q '^postgrest-replica'; then
   echo "-> restarting replica PostgRESTs (they can't LISTEN for the reload)"
