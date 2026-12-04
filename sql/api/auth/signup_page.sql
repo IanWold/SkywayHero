@@ -11,7 +11,7 @@ language sql stable as $$
     <p class="text-light">Rate places, plan routes from your desk, and organize lunch with coworkers.</p>
     <form hx-post="/rpc/signup" hx-target="#auth-msg">
         <input type="hidden" name="next" value="{{next}}">
-        <label data-field>Your name <input name="display_name" required maxlength="60" autocomplete="name"></label>
+        <label data-field>Username <input name="username" required maxlength="30" pattern="[A-Za-z0-9._\-]{2,30}" autocomplete="username"></label>
         <label data-field>Email <input type="email" name="email" required autocomplete="email"></label>
         <label data-field>Password <input type="password" name="password" required minlength="8" autocomplete="new-password">
             <small data-hint>At least 8 characters</small></label>

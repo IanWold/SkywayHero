@@ -17,7 +17,7 @@ begin
         return internal.reject('Already invited.');
     end if;
 
-    select u.display_name into me from data.users u where u.id = internal.uid();
+    select u.username into me from data.users u where u.id = internal.uid();
     perform internal.emit(
         e_stream => 'lunch:' || p.id,
         e_type => 'InviteSent',

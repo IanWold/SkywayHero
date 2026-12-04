@@ -31,7 +31,7 @@ begin
         string_agg(
             internal.participant_row(
                 plan_code => p.code,
-                name => u.display_name,
+                name => u.username,
                 is_me => lp.user_id = me,
                 is_organizer => lp.user_id = p.owner_id,
                 start_building_id => lp.start_building_id,
@@ -40,7 +40,7 @@ begin
             ''
             order by lp.joined_at
         ),
-        array_agg(u.display_name order by lp.joined_at) filter (where lp.start_building_id is null)
+        array_agg(u.username order by lp.joined_at) filter (where lp.start_building_id is null)
     into n_people, n_started, people, missing
     from data.lunch_participants lp
         join data.users u on u.id = lp.user_id
@@ -59,7 +59,7 @@ begin
             select
                 lv.business_id,
                 count(*)::int as n,
-                array_agg(u.display_name order by lv.at) as names,
+                array_agg(u.username order by lv.at) as names,
                 bool_or(lv.user_id = me) as mine
             from data.lunch_votes lv
                 join data.users u on u.id = lv.user_id
@@ -129,7 +129,7 @@ begin
 
         select string_agg(
             internal.walk_there_row(
-                name => u.display_name,
+                name => u.username,
                 start_slug => sb.slug,
                 start_building => sb.name,
                 dest_slug => dest.building_slug,

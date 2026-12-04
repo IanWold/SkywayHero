@@ -161,7 +161,7 @@ begin
         string_agg(
             internal.review_row(
                 id => r.id,
-                author => u.display_name,
+                author => u.username,
                 rating => r.rating,
                 updated_at => r.updated_at,
                 body => r.body,

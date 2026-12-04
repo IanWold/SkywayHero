@@ -62,10 +62,22 @@ else
   has   "/route?start=government-center&dest=jerry-haaf-memorial-garage" 'to <a href="/buildings/city-hall">'
 fi
 
-login="$(curl -sk -c "$jar" -H 'HX-Request: true' -X POST "$BASE/rpc/login" \
-  --data-urlencode email=alice@example.com --data-urlencode password=skyway-demo \
-  --data-urlencode next=/ -D - -o /dev/null)"
-if grep -qi '^set-cookie: jwt=' <<<"$login"; then echo "ok   sign in as alice@example.com"; else echo "FAIL sign in"; fail=1; fi
+signs_in() {  # signs_in <username or email> [curl args...]: the demo password works with it
+  curl -sk -H 'HX-Request: true' -X POST "$BASE/rpc/login" "${@:2}" \
+    --data-urlencode "username_or_email=$1" --data-urlencode password=skyway-demo --data-urlencode next=/ \
+    -D - -o /dev/null | grep -qi '^set-cookie: jwt='
+}
+if signs_in alice@example.com -c "$jar"; then echo "ok   sign in as alice@example.com"; else echo "FAIL sign in"; fail=1; fi
+if signs_in alice; then echo "ok   sign in as alice (username, any case)"; else echo "FAIL sign in as alice"; fail=1; fi
+
+# Several emails: Alice adds a work address, signs in with it, then removes it.
+work=alice@work.example.com
+has /account 'value="Alice"' -b "$jar"
+has /account 'alice@example.com</span>' -b "$jar"
+check 200 /rpc/account_email_add -b "$jar" -H 'HX-Request: true' --data-urlencode "email=$work"
+if signs_in "$work"; then echo "ok   sign in as $work"; else echo "FAIL sign in as $work"; fail=1; fi
+check 200 /rpc/account_email_remove -b "$jar" -H 'HX-Request: true' --data-urlencode "email=$work"
+if signs_in "$work"; then echo "FAIL $work still signs in after it was removed"; fail=1; else echo "ok   $work removed"; fi
 
 check 200 /lunch/teamlunch -b "$jar"
 check 200 /admin -b "$jar"

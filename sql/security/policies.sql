@@ -5,6 +5,7 @@
 --   businesses    everyone reads; admins insert and update
 --   skyway_links  everyone reads; admins close and reopen them
 --   users         everyone reads names; you update your own row
+--   user_emails   you read, add, change and remove your own
 --   reviews       everyone reads; you insert and update your own; admins remove any
 --   suggestions   you send your own; admins read and resolve them
 --   lunch_*       participants only; no write grants (changes are events, sql/lib/events.sql)
@@ -39,6 +40,12 @@ create policy users_read on data.users for select using (true);
 drop policy if exists users_update_self on data.users;
 create policy users_update_self on data.users for update to web_user
     using (id = internal.uid()) with check (id = internal.uid());
+
+alter table data.user_emails enable row level security;
+
+drop policy if exists user_emails_own on data.user_emails;
+create policy user_emails_own on data.user_emails for all to web_user
+    using (user_id = internal.uid()) with check (user_id = internal.uid());
 
 alter table data.reviews enable row level security;
 

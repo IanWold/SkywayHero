@@ -46,6 +46,9 @@ set client_min_messages = warning;
 -- Endpoints (schema api), one folder per resource:
 -- /rpc/<resource>_<action> is sql/api/<resource>/<action>.sql
 \ir api/account/account.sql
+\ir api/account/email_add.sql
+\ir api/account/email_primary.sql
+\ir api/account/email_remove.sql
 \ir api/account/save.sql
 \ir api/admin/admin.sql
 \ir api/auth/login.sql

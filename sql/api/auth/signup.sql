@@ -1,7 +1,7 @@
 -- POST /rpc/signup  Create an account, queue the welcome email, sign in.
 
 create or replace function api.signup(
-    display_name text,
+    username text,
     email text,
     password text,
     home text default '',
@@ -12,22 +12,28 @@ language plpgsql security definer set search_path = '' as $$
 declare
     uid    bigint;
     addr   text := lower(trim(signup.email));
-    who    text := trim(signup.display_name);
+    who    text := trim(signup.username);
+    taken  text;
     origin text := coalesce(private.secret('app_origin'), '');
 begin
     if addr !~ '^[^@\s]+@[^@\s]+\.[^@\s]+$' then
         return internal.alert('That email address doesn''t look right.');
     elsif length(signup.password) < 8 then
         return internal.alert('Use at least 8 characters for your password.');
-    elsif who = '' or length(who) > 60 then
-        return internal.alert('Tell us your name (up to 60 characters).');
+    elsif who !~ '^[A-Za-z0-9._-]{2,30}$' then
+        return internal.alert('Pick a username of 2 to 30 letters, numbers, dots, dashes or underscores.');
     end if;
 
     begin
-        insert into data.users (email, display_name, pw_hash, home_building_id)
-        values (addr, who, public.crypt(signup.password, public.gen_salt('bf', 10)), nullif(signup.home, '')::bigint)
+        insert into data.users (username, pw_hash, home_building_id)
+        values (who, public.crypt(signup.password, public.gen_salt('bf', 10)), nullif(signup.home, '')::bigint)
         returning id into uid;
+        insert into data.user_emails (email, user_id, is_primary) values (addr, uid, true);
     exception when unique_violation then
+        get stacked diagnostics taken := constraint_name;
+        if taken = 'users_username_key' then
+            return internal.alert('That username is taken. Try another.');
+        end if;
         return internal.alert('There''s already an account with that email. <a href="/login">Sign in</a> instead?');
     end;
 

@@ -53,8 +53,8 @@ language sql stable as $$
     )
     from (
         select
-            coalesce((select u.display_name from data.users u where u.id = e.actor::bigint), 'Someone') as who,
-            (select u.display_name from data.users u where u.id = (e.payload ->> 'user_id')::bigint) as subject,
+            coalesce((select u.username from data.users u where u.id = e.actor::bigint), 'Someone') as who,
+            (select u.username from data.users u where u.id = (e.payload ->> 'user_id')::bigint) as subject,
             (select b.name from data.businesses b where b.id = (e.payload ->> 'business_id')::bigint) as place,
             (select b.name from data.buildings b where b.id = (e.payload ->> 'start_building_id')::bigint) as building
     ) x
@@ -93,7 +93,7 @@ language sql stable as $$
         )
     )
     from (
-        select array_agg(u.display_name order by lp.joined_at) as names
+        select array_agg(u.username order by lp.joined_at) as names
         from data.lunch_participants lp
             join data.users u on u.id = lp.user_id
         where lp.plan_id = p.id
@@ -108,7 +108,7 @@ language sql stable as $$
         vals => jsonb_build_object(
             'when', internal.fmt_when(p.lunch_at),
             'minutes', p.max_walk_minutes,
-            'organizer', (select u.display_name from data.users u where u.id = p.owner_id)
+            'organizer', (select u.username from data.users u where u.id = p.owner_id)
         )
     )
 $$;

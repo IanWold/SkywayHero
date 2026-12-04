@@ -22,7 +22,7 @@ scripts/smoke                # optional: checks every page and sign-in
 
 - App: <https://localhost>. Caddy serves `localhost` with its own local certificate authority, so the browser warns once. Accept the warning, or trust the root certificate: `docker compose cp caddy:/data/caddy/pki/authorities/local/root.crt .` and import it into your browser or OS.
 - Email (development): <http://localhost:8025> (Mailpit catches everything the app sends)
-- Demo accounts, password `skyway-demo`: `alice@example.com` (admin), `bob@example.com`, `carol@example.com`, `dave@example.com`
+- Demo accounts, password `skyway-demo`: `Alice` (admin), `Bob`, `Carol` and `Dave`. Sign in with the username or the email address (`alice@example.com` and so on).
 - Demo lunch plan (sign in as Alice, Bob or Carol): <https://localhost/lunch/teamlunch>
 
 Ports 80 and 443 must be free; change `HTTP_PORT`/`HTTPS_PORT` in `.env` if they aren't.

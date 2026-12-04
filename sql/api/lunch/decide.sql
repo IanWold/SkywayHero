@@ -18,9 +18,10 @@ begin
 
     perform internal.emit('lunch:' || p.id, 'PlanDecided', jsonb_build_object('business_id', lunch_decide.business_id));
 
-    -- Tell everyone else. The outbox rows commit (or roll back) with the decision.
+    -- Tell everyone else, at their primary address. The outbox rows commit (or roll
+    -- back) with the decision.
     perform internal.queue_mail(
-        to_email => u.email,
+        to_email => e.email,
         subject => 'Lunch is at ' || place,
         html => internal.email_html(
             heading => p.title || ': ' || place,
@@ -33,7 +34,7 @@ begin
         )
     )
     from data.lunch_participants lp
-        join data.users u on u.id = lp.user_id
+        join data.user_emails e on e.user_id = lp.user_id and e.is_primary
     where lp.plan_id = p.id and lp.user_id <> internal.uid();
 
     -- With synchronous replicas configured, wait until they have applied this, so a

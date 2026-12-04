@@ -20,7 +20,7 @@ language sql stable as $$
 </ot-dropdown>$html$,
 
                 vals => jsonb_build_object(
-                    'avatar', internal.avatar(u.display_name),
+                    'avatar', internal.avatar(u.username),
                     'admin',
                         case when internal.is_admin()
                             then '<a role="menuitem" class="unstyled" href="/admin">Admin</a>'

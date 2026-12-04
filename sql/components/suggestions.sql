@@ -82,7 +82,7 @@ begin
 </span>{{{body}}}$html$,
 
             vals => jsonb_build_object(
-                'author', u.display_name,
+                'author', u.username,
                 'slug', b.slug,
                 'place', b.name,
                 'stars', internal.stars(r.rating),
@@ -217,7 +217,7 @@ create or replace function internal.suggestion_queue() returns text
 language sql stable as $$
     select coalesce(
         '<ul class="unstyled rows">'
-            || string_agg(internal.suggestion_row(s, u.display_name), '' order by s.created_at, s.id)
+            || string_agg(internal.suggestion_row(s, u.username), '' order by s.created_at, s.id)
             || '</ul>',
         '<p class="text-light">Nothing waiting. Suggestions people send show up here.</p>'
     )

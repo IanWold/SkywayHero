@@ -36,7 +36,7 @@ language sql stable security definer set search_path = '' as $$
         p.title,
         p.lunch_at,
         p.status,
-        u.display_name,
+        u.username,
         (select count(*)::int from data.lunch_participants lp where lp.plan_id = p.id)
     from data.lunch_plans p
         join data.users u on u.id = p.owner_id

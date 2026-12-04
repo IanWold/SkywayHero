@@ -24,12 +24,12 @@ const browser = await chromium.launch();
 const context = (width = 1280, height = 900) => browser.newContext({ ignoreHTTPSErrors: true, viewport: { width, height } });
 const shot = (page, name) => SHOTS && page.screenshot({ path: `${SHOTS}/${name}.png`, fullPage: true });
 
-async function signIn(email) {
+async function signIn(login) {
   const page = await (await context()).newPage();
-  page.on('console', m => { if (m.type() === 'error') errors.push(`${email}: ${m.text()}`); });
-  page.on('pageerror', e => errors.push(`${email}: ${e.message}`));
+  page.on('console', m => { if (m.type() === 'error') errors.push(`${login}: ${m.text()}`); });
+  page.on('pageerror', e => errors.push(`${login}: ${e.message}`));
   await page.goto(`${BASE}/login?next=/lunch`);
-  await page.fill('input[name=email]', email);
+  await page.fill('input[name=username_or_email]', login);
   await page.fill('input[name=password]', 'skyway-demo');
   await page.click('form[hx-post="/rpc/login"] button[type=submit]');
   // match the path exactly: /login?next=/lunch also ends in "/lunch"
@@ -67,7 +67,7 @@ try {
   ok('plan created:', planUrl);
 
   // Bob opens the link, sees the invite card, joins
-  const bob = await signIn('bob@example.com');
+  const bob = await signIn('Bob');
   await bob.goto(planUrl);
   await bob.click('text=Join this lunch');
   await bob.waitForSelector('#plan h1');

@@ -16,7 +16,7 @@ The backlog is the repository's GitHub issues. Each feature issue has a "Keep it
 | Feature | Pattern | Code |
 |---|---|---|
 | Pages and fragments, friendly URLs | `api` functions returning `api."text/html"` | `sql/api/`, `caddy/Caddyfile` |
-| Accounts | bcrypt + JWT in an HttpOnly cookie, signed in SQL | `sql/api/auth/`, `sql/lib/auth.sql` |
+| Accounts | bcrypt + JWT in an HttpOnly cookie, signed in SQL; a username, unique ignoring case, and several email addresses (`data.user_emails`); either the username or any of the addresses signs in, and mail goes to the primary address | `sql/api/auth/`, `sql/api/account/`, `sql/lib/auth.sql` |
 | Permissions | Roles, column grants, row-level security | `sql/security/` |
 | Place search | Generated `tsvector` + GIN, prefix matching, updates as you type; buildings too; six kinds of places (`internal.kinds()`) for Discover | `sql/components/places.sql`, `sql/lib/search.sql` |
 | Walking routes | Dijkstra over skyway links between buildings and junctions, through buildings open now when it can, marking closed ones when it can't, and never over a skyway that's closed (`closed_until`); a step and a building's Connects to list look through junctions to the next building | `sql/lib/skyway.sql`, `sql/components/route.sql`, `sql/api/route/route.sql` |
@@ -79,7 +79,7 @@ The database has two kinds of SQL. **Migrations** (`sql/migrations/`) change tab
 - **Add an endpoint:** for `/rpc/<resource>_<action>`, create `sql/api/<resource>/<action>.sql` with `create or replace function api.<resource>_<action>(...) returns api."text/html"` (a page named after its resource, like `api.lunch`, is `sql/api/lunch/lunch.sql`). Add an `\ir` line for it to `sql/code.sql` and apply it. `scripts/apply` warns about any file `code.sql` doesn't include. Anonymous users can call it unless you add its name to the members-only list in `sql/security/grants.sql`. For a friendly URL, add a `rewrite` in `caddy/Caddyfile`.
 - **Change tables:** `scripts/new-migration add cuisine to businesses` creates `sql/migrations/0002_add_cuisine_to_businesses.sql`. Write the `alter table` (and any data fix) there, then run `scripts/apply`. Never edit a migration that has run anywhere: migrate refuses, and a fix goes in a new migration. Views and row-level security policies are dropped before migrations run and re-created after, so a migration can change any column they use. Migrations run inside a transaction, so `create index concurrently` isn't available. Keep `sql/` in git: with the data, logic and templates all in Postgres, `pg_dump` is a full backup and `sql/` is the source.
 - **psql:** `scripts/psql`, or `scripts/psql -c "select * from data.outbox order by id desc limit 5"`
-- **Make someone an admin:** `scripts/psql -c "update data.users set is_admin = true where email = 'you@example.com'"`
+- **Make someone an admin:** `scripts/psql -c "update data.users set is_admin = true where username = 'you'"`
 - **Start over with fresh sample data:** `scripts/reset --yes` (set `SEED=false` in `.env` for an empty database)
 - **Rebuild lunch projections from events:** `scripts/psql -c "select internal.rebuild_lunch_projections()"`
 

@@ -19,7 +19,7 @@ do $$
 declare
     t text;
 begin
-    foreach t in array array['buildings', 'junctions', 'skyway_links', 'categories', 'businesses', 'users', 'reviews'] loop
+    foreach t in array array['buildings', 'junctions', 'skyway_links', 'categories', 'businesses', 'users', 'user_emails', 'reviews'] loop
         execute format('create or replace trigger %I after insert or update or delete on data.%I
                     for each row execute function internal.audit()', t || '_audit', t);
     end loop;

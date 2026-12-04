@@ -7,8 +7,8 @@
 -- garage, which City Hall and the Grain Exchange open onto at junctions. Replace
 -- both with surveyed data before relying on routes. Businesses and people: fictional.
 --
--- Demo accounts (password: skyway-demo): alice@example.com (admin),
--- bob@example.com, carol@example.com, dave@example.com.
+-- Demo accounts (password: skyway-demo): Alice (admin), Bob, Carol and Dave, who
+-- also sign in as alice@example.com and so on.
 
 -- Grid position -> coordinates. u counts avenues from Hennepin (Nicollet = 1,
 -- Marquette = 2, 2nd Ave S = 3, 3rd Ave S = 4); v is the street number.
@@ -204,18 +204,22 @@ select v.slug, v.name, b.id, c.id, v.price, v.tags, v.description, v.hours
   join data.categories c on c.slug = v.category;
 
 -- Demo people (password: skyway-demo)
-insert into data.users (email, display_name, pw_hash, home_building_id, is_admin)
-select v.email, v.name, crypt('skyway-demo', gen_salt('bf', 10)), b.id, v.admin
+insert into data.users (username, pw_hash, home_building_id, is_admin)
+select v.name, crypt('skyway-demo', gen_salt('bf', 10)), b.id, v.admin
   from (values
-    ('alice@example.com', 'Alice', 'ids-center', true),
-    ('bob@example.com', 'Bob', 'capella-tower', false),
-    ('carol@example.com', 'Carol', 'us-bancorp-center', false),
-    ('dave@example.com', 'Dave', null, false)
-  ) v(email, name, home, admin)
+    ('Alice', 'ids-center', true),
+    ('Bob', 'capella-tower', false),
+    ('Carol', 'us-bancorp-center', false),
+    ('Dave', null, false)
+  ) v(name, home, admin)
   left join data.buildings b on b.slug = v.home;
 
+insert into data.user_emails (email, user_id, is_primary)
+select lower(u.username) || '@example.com', u.id, true
+  from data.users u;
+
 insert into data.reviews (business_id, user_id, rating, body, created_at, updated_at)
-select b.id, u.id, v.rating, v.body, now() - v.ago, now() - v.ago
+select b.id, e.user_id, v.rating, v.body, now() - v.ago, now() - v.ago
   from (values
     ('second-floor-pho', 'alice@example.com', 5, 'Fastest pho downtown. Get the brisket.', interval '20 days'),
     ('second-floor-pho', 'bob@example.com', 4, 'Line moves quick even at noon.', interval '12 days'),
@@ -232,7 +236,7 @@ select b.id, u.id, v.rating, v.body, now() - v.ago, now() - v.ago
     ('riverfront-ramen', 'bob@example.com', 5, null, interval '8 days')
   ) v(place, email, rating, body, ago)
   join data.businesses b on b.slug = v.place
-  join data.users u on u.email = v.email;
+  join data.user_emails e on e.email = v.email;
 
 refresh materialized view data.business_ratings;
 
@@ -241,9 +245,9 @@ do $$
 declare
   pid   bigint := nextval('data.lunch_plan_ids');
   s     text := 'lunch:' || pid;
-  alice bigint := (select id from data.users where email = 'alice@example.com');
-  bob   bigint := (select id from data.users where email = 'bob@example.com');
-  carol bigint := (select id from data.users where email = 'carol@example.com');
+  alice bigint := (select user_id from data.user_emails where email = 'alice@example.com');
+  bob   bigint := (select user_id from data.user_emails where email = 'bob@example.com');
+  carol bigint := (select user_id from data.user_emails where email = 'carol@example.com');
   day   date := (select d::date from generate_series(current_date + 1, current_date + 7, interval '1 day') d
                   where extract(isodow from d) < 6 order by d limit 1);
 begin

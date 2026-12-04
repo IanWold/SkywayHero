@@ -47,11 +47,6 @@ language sql stable security definer set search_path = '' as $$
     select coalesce((select u.is_admin from data.users u where u.id = internal.uid()), false)
 $$;
 
-create or replace function internal.my_email() returns text
-language sql stable security definer set search_path = '' as $$
-    select u.email from data.users u where u.id = internal.uid()
-$$;
-
 create or replace function internal.my_home() returns bigint
 language sql stable as $$
     select u.home_building_id from data.users u where u.id = internal.uid()

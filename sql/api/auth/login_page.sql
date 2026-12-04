@@ -10,7 +10,7 @@ language sql stable as $$
     <h1>Sign in</h1>
     <form hx-post="/rpc/login" hx-target="#auth-msg">
         <input type="hidden" name="next" value="{{next}}">
-        <label data-field>Email <input type="email" name="email" required autocomplete="email" autofocus></label>
+        <label data-field>Username or email <input name="username_or_email" required autocomplete="username" autocapitalize="none" autofocus></label>
         <label data-field>Password <input type="password" name="password" required autocomplete="current-password"></label>
         <div id="auth-msg"></div>
         <button type="submit">Sign in</button>

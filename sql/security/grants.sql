@@ -40,9 +40,12 @@ grant
     )
 on data.businesses to web_user;
 
-grant select (id, display_name, home_building_id) on data.users to web_anon, web_user;
+grant select (id, username, home_building_id) on data.users to web_anon, web_user;
 
-grant update (display_name, home_building_id) on data.users to web_user;
+grant update (username, home_building_id) on data.users to web_user;
+
+-- Your own email addresses (row-level security), on the account page.
+grant select, insert (email, user_id), update (is_primary), delete on data.user_emails to web_user;
 
 grant select on data.reviews, data.live_reviews to web_anon, web_user;
 
@@ -86,6 +89,9 @@ begin
         where n.nspname = 'api'
             and p.proname = any (array[
                 'account_save',
+                'account_email_add',
+                'account_email_primary',
+                'account_email_remove',
                 'review_save',
                 'review_delete',
                 'lunch_body',
