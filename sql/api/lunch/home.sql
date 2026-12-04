@@ -30,10 +30,6 @@ begin
         path => '/lunch',
         body_html => internal.tpl(
             template => $html$
-<header class="mb-6">
-    <h1>Group lunch</h1>
-    <p class="text-light">Start a plan, send the link to coworkers, and SkywayHero suggests places that are a fair walk for everyone. Vote, pick, go.</p>
-</header>
 <form class="card" hx-post="/rpc/lunch_create" autocomplete="off">
     <h2>Start a lunch</h2>
     <input type="hidden" name="request_key" value="{{request_key}}">
