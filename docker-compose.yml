@@ -5,7 +5,7 @@
 #   docker compose up    # https://localhost  (mail: http://localhost:8025)
 #
 # scripts/initdb.sh builds the database (scripts/migrate.sh) when the db volume is
-# first created. See CONTRIBUTING.md for the replica setup (docker-compose.replicas.yml).
+# first created.
 
 name: skywayhero
 
@@ -17,7 +17,6 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?run scripts/setup first}
       # read by scripts/initdb.sh at database creation
       AUTHENTICATOR_PASSWORD: ${AUTHENTICATOR_PASSWORD}
-      REPLICATION_PASSWORD: ${REPLICATION_PASSWORD}
       JWT_SECRET: ${JWT_SECRET}
       MERCURE_PUBLISHER_JWT_KEY: ${MERCURE_PUBLISHER_JWT_KEY}
       MAIL_PROVIDER: ${MAIL_PROVIDER:-mailpit}
@@ -58,7 +57,6 @@ services:
     image: skywayhero/caddy
     environment:
       SITE_ADDRESS: ${SITE_ADDRESS:-localhost}
-      POSTGREST_ROUTING: primary
       MERCURE_PUBLISHER_JWT_KEY: ${MERCURE_PUBLISHER_JWT_KEY}
       MERCURE_SUBSCRIBER_JWT_KEY: ${MERCURE_SUBSCRIBER_JWT_KEY}
     ports:

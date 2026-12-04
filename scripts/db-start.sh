@@ -6,7 +6,7 @@
 # Set APPLY_SQL_ON_START=false to skip it.
 set -uo pipefail
 
-# Anything other than the server (e.g. a replica's clone-then-start command): hand over.
+# Anything other than the server (a shell, say): hand over.
 if [ "${1:-}" != "postgres" ]; then
   exec docker-entrypoint.sh "$@"
 fi

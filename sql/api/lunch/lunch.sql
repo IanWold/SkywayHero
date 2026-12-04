@@ -55,7 +55,7 @@ begin
         body => internal.tpl(
             template => $html$
 <div class="lunch" hx-ext="sse" sse-connect="/.well-known/mercure?match=lunch/{{id}}">
-    <div id="plan" hx-get="/rpc/lunch_body?code={{code}}" hx-trigger="sse:changed" hx-headers='{"X-Fresh": "1"}'>{{{body}}}</div>
+    <div id="plan" hx-get="/rpc/lunch_body?code={{code}}" hx-trigger="sse:changed">{{{body}}}</div>
 </div>$html$,
 
             vals => jsonb_build_object('id', p.id, 'code', p.code, 'body', api.lunch_body(code))

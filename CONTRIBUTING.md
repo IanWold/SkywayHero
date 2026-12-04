@@ -34,7 +34,6 @@ The backlog is the repository's GitHub issues. Each feature issue has a "Keep it
 | Suggested edits | Signed-in people report what's wrong with a place, a building, a skyway or a review (`/suggest`); admins apply the change (close a place, close or reopen a skyway, remove a review), make it by hand and mark it done, or reject it | `sql/api/suggestion/`, `sql/lib/suggestions.sql`, `sql/components/suggestions.sql` |
 | Telemetry | Usage counts from the tables that already record activity; calls and timing per endpoint from `pg_stat_statements`, saved hourly by pg_cron; Caddy's access log as JSON, without IPs or headers; statements over 500 ms logged, without their parameters | `sql/lib/telemetry.sql`, `sql/api/stats/`, `caddy/Caddyfile` |
 | Admin | A landing page linking the admin pages (`/admin`, in the account menu for admins); suggested edits (`/admin/suggestions`); add, edit and close places (`/admin/places/new`); usage and endpoint stats (`/admin/stats`) | `sql/api/admin/`, `sql/api/business/`, `sql/api/stats/` |
-| Read replicas | Commands → primary, queries → replicas, routed by Caddy | `docker-compose.replicas.yml`, `caddy/routing/` |
 | Error pages | PostgREST's errors are JSON: Caddy gives a page load a static page instead (Not found, Something went wrong, or Back in a moment while the database restarts), and a failed htmx request gets a short toast | `static/errors/`, `caddy/Caddyfile`, `static/app.js` |
 
 ## Layout
@@ -43,12 +42,10 @@ The backlog is the repository's GitHub issues. Each feature issue has a "Keep it
 .
 ├── .github/workflows/checks.yml  CI for pull requests (see Testing)
 ├── docker-compose.yml            db, postgrest, caddy (Mercure), mailpit
-├── docker-compose.replicas.yml   optional: two read replicas + their PostgRESTs
 ├── db/Dockerfile                 postgres:17 + pg_net + pg_cron + plpgsql_check + sql/ (built from the repo root)
 ├── caddy/
 │   ├── Dockerfile                Caddy with Mercure + Caddyfile + static/
-│   ├── Caddyfile                 site, friendly URLs, Mercure hub, 401 → /login, error pages
-│   └── routing/                  primary.caddy | replicas.caddy (POSTGREST_ROUTING)
+│   └── Caddyfile                 site, friendly URLs, Mercure hub, 401 → /login, error pages
 ├── sql/
 │   ├── migrations/               tables, indexes, roles: numbered, each applied once
 │   ├── code.sql                  everything else, re-created on every migrate, in load order
@@ -116,7 +113,6 @@ How the SQL is laid out; `sql/components/route.sql` and `sql/api/place/places.sq
 - **`tests/browser`:** search as you type and by kind, then two browsers plan one lunch: join from the link, live updates over SSE, editing the details while a live update arrives, voting, inviting by username from the suggestions (while a live update arrives) and by email, a toast, deciding, a review. Run it after changing pages, htmx attributes, `static/`, Caddy or Mercure. Set up once with `cd tests/browser && npm install && npx playwright install chromium`, then `npm test` (`BASE=…` for another address, `SCREENSHOTS=shots` to save screenshots). It adds a lunch plan and a review; `scripts/reset --yes` cleans up.
 - **`tests/railway-sim/compose.yml`:** the Railway setup on your machine: images only, `*.railway.internal` names, `lost+found` in the volume, plain HTTP on port 8081. Use it after changing the Dockerfiles, `scripts/db-start.sh`, `scripts/initdb.sh`, `scripts/migrate.sh` or the Caddy config. Instructions are at the top of the file.
 - **Restructuring SQL** without meaning to change behaviour: save `docker compose exec -T db pg_dump -U postgres -s --no-owner postgres` before, run `scripts/reset --yes`, dump again and diff. The dumps should match, except after reformatting: function bodies are stored as written, so every reformatted one shows up, and the smoke checks and browser tests are the check instead.
-- **Routing or database startup changes:** also start the read replicas (below) and run the smoke checks against them.
 
 **CI** (`.github/workflows/checks.yml`) runs on every pull request, in two parallel jobs:
 
@@ -133,7 +129,8 @@ How the SQL is laid out; `sql/components/route.sql` and `sql/api/place/places.sq
 - **Numbered migrations for tables, everything else re-created, in one transaction.** `scripts/migrate.sh` is hand-written because migration tools run each migration in its own transaction and don't handle re-created code. Views and policies are dropped before migrations so a migration can change any column.
 - **The database migrates itself on start,** so on Railway a push is a deploy and nobody has to run anything.
 - **One file per endpoint, named after its URL:** `/rpc/lunch_vote` is `sql/api/lunch/vote.sql`.
-- **Cross-cutting HTTP lives in Caddy:** friendly URLs, the session cookie → `Authorization` header, `Accept: text/html`, 401 → sign-in, error pages instead of PostgREST's JSON, and the `wrote=1` cookie for reading your own writes with replicas. No endpoint can forget them.
+- **Cross-cutting HTTP lives in Caddy:** friendly URLs, the session cookie → `Authorization` header, `Accept: text/html`, 401 → sign-in, and error pages instead of PostgREST's JSON. No endpoint can forget them.
+- **One database.** Read replicas (GETs to replicas, commands to the primary, routed by Caddy) were built and then removed until there's load that needs them; `git log -- docker-compose.replicas.yml` finds them. Pages are `stable` and read-only, so they would run on a replica as they are.
 - **Error pages are static files** (`static/errors/`), so they show while the database or PostgREST is down. A failed htmx request keeps PostgREST's JSON, and `static/app.js` shows its message only on `localhost`; elsewhere the toast says "Something went wrong. Try again." and the details are in the database's log.
 - **Sessions are JWTs signed in SQL** with pgcrypto's `hmac()` (`internal.jwt_sign`; pgjwt isn't in the image), kept in an HttpOnly cookie.
 
@@ -183,24 +180,14 @@ Things that cost time while building this, with PostgreSQL 17, PostgREST 16.6, M
 - In `handle_response`, `copy_response` already sends the upstream's headers; adding `copy_response_headers` sends them twice.
 
 **Docker and Compose**
-- In a folded YAML block (`>`), a more-indented line keeps its newline, so a continuation line runs as its own command. The replica commands use a literal block (`|`) with `\` continuations.
-- `pg_basebackup -C` fails when an interrupted first try already created the replication slot; the replica command retries without `-C`.
 - The postgres image stops containers with SIGINT (fast shutdown). `scripts/db-start.sh` turns SIGTERM into SIGINT too: a SIGTERM (smart shutdown) waits for PostgREST's pooled connections to close and ends up killed.
-- The db image's entrypoint is `db-start`. Any command other than `postgres`, such as a replica's clone-then-start script, goes straight to the official entrypoint without migrating.
-- `pg_stat_statements` only collects when it's in `shared_preload_libraries`, which Postgres reads at start. After changing the flags in `db/Dockerfile` (`docker-compose.replicas.yml` repeats them), rebuild and restart the database: `docker compose up -d --build db`.
+- The db image's entrypoint is `db-start`. Any command other than `postgres` goes straight to the official entrypoint without migrating.
+- `pg_stat_statements` only collects when it's in `shared_preload_libraries`, which Postgres reads at start. After changing the flags in `db/Dockerfile`, rebuild and restart the database: `docker compose up -d --build db`.
 - pg_cron logs two lines for every run of every job unless `cron.log_statement` is off, and with the email job every 10 seconds they buried everything else in the database's log, `migrate FAILED` included. It's off in `db/Dockerfile`; a failing job's error is still logged by the job's own session. Runs are still recorded in `cron.job_run_details`, which pg_cron never empties, so `sql/jobs/schedule.sql` purges runs older than a week.
-
-## Read replicas (CQRS)
-
-```sh
-docker compose -f docker-compose.yml -f docker-compose.replicas.yml up -d
-```
-
-This adds two streaming replicas, each with its own PostgREST, and switches Caddy to `routing/replicas.caddy`. `GET` goes to a replica; `POST`, the next 5 seconds of the writer's requests (`wrote=1` cookie), and SSE refetches (`X-Fresh: 1`) go to the primary. `api.lunch_decide` waits for both replicas (`remote_apply`), and those commits hang while a replica is down. Replica PostgRESTs can't hear `notify pgrst`; `scripts/apply` restarts them. To go back to one database, run `scripts/reset --yes`, or drop the slots (`select pg_drop_replication_slot('replica_1')`, and the same for `replica_2`) so the primary doesn't keep WAL for replicas that are gone. The endpoint stats on `/admin/stats` count only the requests the primary serves: replicas start without `pg_stat_statements` loaded, so they don't count theirs.
 
 ## Deploy on Railway
 
-Railway runs each container as its own service. It doesn't run `docker-compose.yml`, and it terminates HTTPS at its edge. The images carry everything they need (`db/Dockerfile` copies in `sql/`; `caddy/Dockerfile` copies in the Caddyfile and `static/`). The database migrates every time it starts, so pushing to GitHub redeploys the database and new migrations and code go live. Mailpit is replaced by Resend. The read-replica setup (above) is not covered.
+Railway runs each container as its own service. It doesn't run `docker-compose.yml`, and it terminates HTTPS at its edge. The images carry everything they need (`db/Dockerfile` copies in `sql/`; `caddy/Dockerfile` copies in the Caddyfile and `static/`). The database migrates every time it starts, so pushing to GitHub redeploys the database and new migrations and code go live. Mailpit is replaced by Resend.
 
 1. **Shared variables.** Push the repo to GitHub and create a Railway project. In Project Settings → Shared Variables, add `JWT_SECRET`, `AUTHENTICATOR_PASSWORD`, `MERCURE_PUBLISHER_JWT_KEY` and `MERCURE_SUBSCRIBER_JWT_KEY`, each a long random value (`openssl rand -hex 32`).
 2. **Create three empty services** from the GitHub repo or an image, named exactly `db`, `postgrest` and `caddy`, so the references below resolve. Set every variable before the database's first deploy: it copies them into `private.secrets` only when the volume is new.

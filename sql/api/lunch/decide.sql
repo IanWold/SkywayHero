@@ -37,8 +37,5 @@ begin
         join data.user_emails e on e.user_id = lp.user_id and e.is_primary
     where lp.plan_id = p.id and lp.user_id <> internal.uid();
 
-    -- With synchronous replicas configured, wait until they have applied this, so a
-    -- refetch on any replica sees the decision. A no-op without replicas.
-    perform set_config('synchronous_commit', 'remote_apply', true);
     return api.lunch_body(lunch_decide.code);
 end $$;

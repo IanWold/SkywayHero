@@ -81,8 +81,3 @@ rollback;
 \echo 'warning: the database image has no plpgsql_check, so plpgsql wasn''t checked. Rebuild it: docker compose up -d --build db'
 \endif
 SQL
-
-if docker compose ps --services --status running | grep -q '^postgrest-replica'; then
-  echo "-> restarting replica PostgRESTs (they can't LISTEN for the reload)"
-  docker compose -f docker-compose.yml -f docker-compose.replicas.yml restart postgrest-replica-1 postgrest-replica-2
-fi

@@ -1,5 +1,5 @@
 -- The skyway graph: walking times, opening hours, shortest paths.
--- Everything here is `stable` and read-only, so it also runs on read replicas.
+-- Everything here is `stable` and read-only, so pages (GET) can use it.
 
 create or replace function internal.distance_m(lat1 float8, lon1 float8, lat2 float8, lon2 float8) returns float8
 language sql immutable as $$
@@ -106,7 +106,7 @@ $$;
 -- Dijkstra from one building to every reachable node: buildings and junctions,
 -- which callers tell apart by joining the one they want. The graph is small (a few
 -- hundred nodes at most), so plain arrays indexed by node id are fast enough and
--- need no temp tables, which read-only transactions and replicas don't allow.
+-- need no temp tables, which read-only transactions (GET) don't allow.
 -- Skyways closed then (or now, with no time) are never used.
 create or replace function internal.walk_times(
     start_id bigint,

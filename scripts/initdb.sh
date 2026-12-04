@@ -10,10 +10,6 @@ set -euo pipefail
 
 psql=(psql -v ON_ERROR_STOP=1 --username "$POSTGRES_USER" --dbname "$POSTGRES_DB")
 
-# Let streaming replicas connect as `replicator` (docker-compose.replicas.yml).
-# Harmless when no replicas run.
-echo "host replication replicator all scram-sha-256" >> "$PGDATA/pg_hba.conf"
-
 # Schema (sql/migrations) and code (sql/code.sql)
 migrate
 
@@ -22,7 +18,6 @@ migrate
 "${psql[@]}" -q \
   -v jwt="$JWT_SECRET" \
   -v auth_pw="$AUTHENTICATOR_PASSWORD" \
-  -v repl_pw="${REPLICATION_PASSWORD:-replpass}" \
   -v mercure_key="$MERCURE_PUBLISHER_JWT_KEY" \
   -v mail_provider="${MAIL_PROVIDER:-mailpit}" \
   -v mail_from="${MAIL_FROM:-lunch@skywayhero.test}" \
@@ -30,7 +25,6 @@ migrate
   -v app_origin="${APP_ORIGIN:-https://localhost}" \
   -v mercure_url="${MERCURE_URL:-http://caddy/.well-known/mercure}" <<'SQL'
 alter role authenticator password :'auth_pw';
-create role replicator with replication login password :'repl_pw';
 
 insert into private.secrets (name, value) values
   ('jwt',             :'jwt'),

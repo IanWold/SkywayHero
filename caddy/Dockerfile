@@ -4,7 +4,6 @@
 FROM dunglas/mercure:v1.1.6
 
 COPY caddy/Caddyfile /etc/caddy/Caddyfile
-COPY caddy/routing/ /etc/caddy/routing/
 COPY static/ /srv/static/
 
 CMD ["caddy", "run", "--config", "/etc/caddy/Caddyfile", "--adapter", "caddyfile"]

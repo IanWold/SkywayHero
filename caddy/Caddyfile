@@ -130,8 +130,7 @@
 	@admin_place path_regexp admin_place ^/admin/places/([a-z0-9-]+)$
 	rewrite @admin_place /rpc/business_edit?slug={re.admin_place.1}
 
-	# Everything under /rpc/ goes to PostgREST: one primary (default), or
-	# commands to the primary and queries to replicas (POSTGREST_ROUTING=replicas).
+	# Everything under /rpc/ goes to PostgREST.
 	handle /rpc/* {
 		# The session JWT lives in an HttpOnly cookie; PostgREST reads the header.
 		# Only when the cookie exists, so anonymous requests stay anonymous, and
@@ -142,7 +141,11 @@
 		# Every api function returns api."text/html". PostgREST answers Accept: */*
 		# (what htmx's requests send) with JSON, so ask for HTML explicitly.
 		request_header Accept "text/html"
-		import routing/{$POSTGREST_ROUTING:primary}.caddy
+
+		# POSTGREST_UPSTREAM: host:port of PostgREST (Railway: <service>.railway.internal:3000).
+		reverse_proxy {$POSTGREST_UPSTREAM:postgrest:3000} {
+			import postgrest_errors
+		}
 	}
 
 	# Anything not listed is 404, including PostgREST's OpenAPI description.
@@ -150,7 +153,7 @@
 		import error_page 404 404
 	}
 
-	# Caddy's own errors when PostgREST can't be reached (restarting, or every replica down).
+	# Caddy's own errors when PostgREST can't be reached (restarting, say).
 	handle_errors 502 503 504 {
 		import error_page 503 {err.status_code}
 	}

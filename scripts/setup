@@ -17,7 +17,6 @@ cat > .env <<ENV
 
 POSTGRES_PASSWORD=$(rand 16)
 AUTHENTICATOR_PASSWORD=$(rand 16)
-REPLICATION_PASSWORD=$(rand 16)
 
 # Signs session cookies (PostgREST checks them). At least 32 characters.
 JWT_SECRET=$(rand 32)
