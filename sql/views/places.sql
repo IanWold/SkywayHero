@@ -4,4 +4,4 @@
 
 drop view if exists data.live_businesses;
 create view data.live_businesses with (security_invoker = true) as
-  select * from data.businesses where deleted_at is null;
+select * from data.businesses where deleted_at is null;

@@ -4,5 +4,5 @@
 
 create or replace function private.secret(n text) returns text
 language sql stable as $$
-  select value from private.secrets where name = n
+    select value from private.secrets where name = n
 $$;

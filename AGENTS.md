@@ -14,6 +14,7 @@ Read these first:
 - **Table changes only through a new migration:** `scripts/new-migration <description>`, then `scripts/apply`. Never edit a migration that has run anywhere; `scripts/migrate.sh` refuses.
 - **Everything else is re-created code:** add every new SQL file to `sql/code.sql`, keeping its order (views, `lib/`, `components/`, `api/`, `security/`, `jobs/`). New endpoints follow the file naming rule in CONTRIBUTING.md.
 - **Make markup with templates** (`internal.tpl()`, see CONTRIBUTING.md): `{{name}}` escapes the value, and `{{{name}}}` is only for markup another template made.
+- **Follow the code style** in CONTRIBUTING.md: four-space indents, and a call split over several lines names its arguments.
 - **Markdown:** one line per paragraph or list item; no line breaks inside paragraphs.
 - **The repository is public:** never commit `.env`, secrets, personal details or links to private documents.
 

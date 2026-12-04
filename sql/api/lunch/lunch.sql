@@ -3,41 +3,61 @@
 create or replace function api.lunch(code text) returns api."text/html"
 language plpgsql stable as $$
 declare
-  p data.lunch_plans;
-  t record;
+    p data.lunch_plans;
+    t record;
 begin
-  if internal.uid() is null then
-    return internal.page('Lunch', internal.login_prompt('join this lunch', '/lunch/' || code));
-  end if;
-
-  p := internal.my_plan(code);
-  if p.id is null then
-    select * into t from internal.plan_teaser(code);
-    if not found then
-      return internal.not_found('lunch plan');
+    if internal.uid() is null then
+        return internal.page('Lunch', internal.login_prompt('join this lunch', '/lunch/' || code));
     end if;
-    return internal.page(t.title, internal.tpl($html$
-<div class="row"><section class="card col-6 offset-3 align-center">
-  <p class="hstack justify-center gap-2 mb-2"><small class="text-light">{{organizer}} invited you to lunch</small></p>
-  <h1 class="mt-2">{{title}}</h1>
-  <p class="text-light">{{when}} · {{people}} {{people_word}} so far</p>
-  {{{join}}}
-</section></div>$html$, jsonb_build_object(
-      'organizer', t.organizer,
-      'title', t.title,
-      'when', internal.fmt_when(t.lunch_at),
-      'people', t.people,
-      'people_word', internal.plural(t.people, 'person', 'people'),
-      'join', case when t.status = 'cancelled' then '<p class="text-light">This lunch was cancelled.</p>'
-                   else internal.tpl($t$<button hx-post="/rpc/lunch_join" hx-vals='{{{vals}}}'>Join this lunch</button>$t$,
-                                     jsonb_build_object('vals', internal.hx_vals(jsonb_build_object('code', code)))) end)));
-  end if;
 
-  -- Subscribe to this plan's topic; on "changed", refetch the body from the primary.
-  -- Not while you're editing the details in the header, which the refetch would
-  -- wipe: Save and Cancel bring the plan up to date afterwards.
-  return internal.page(p.title, internal.tpl($html$
+    p := internal.my_plan(code);
+    if p.id is null then
+        select * into t from internal.plan_teaser(code);
+        if not found then
+            return internal.not_found('lunch plan');
+        end if;
+        return internal.page(
+            title => t.title,
+            body => internal.tpl(
+                template => $html$
+<div class="row"><section class="card col-6 offset-3 align-center">
+    <p class="hstack justify-center gap-2 mb-2"><small class="text-light">{{organizer}} invited you to lunch</small></p>
+    <h1 class="mt-2">{{title}}</h1>
+    <p class="text-light">{{when}} · {{people}} {{people_word}} so far</p>
+    {{{join}}}
+</section></div>$html$,
+
+                vals => jsonb_build_object(
+                    'organizer', t.organizer,
+                    'title', t.title,
+                    'when', internal.fmt_when(t.lunch_at),
+                    'people', t.people,
+                    'people_word', internal.plural(t.people, 'person', 'people'),
+                    'join',
+                        case when t.status = 'cancelled'
+                            then '<p class="text-light">This lunch was cancelled.</p>'
+                            else internal.tpl(
+                                template => $t$<button hx-post="/rpc/lunch_join" hx-vals='{{{vals}}}'>Join this lunch</button>$t$,
+                                vals => jsonb_build_object('vals', internal.hx_vals(jsonb_build_object('code', code)))
+                            )
+                        end
+                )
+            )
+        );
+    end if;
+
+    -- Subscribe to this plan's topic; on "changed", refetch the body from the primary.
+    -- Not while you're editing the details in the header, which the refetch would
+    -- wipe: Save and Cancel bring the plan up to date afterwards.
+    return internal.page(
+        title => p.title,
+        body => internal.tpl(
+            template => $html$
 <div class="lunch" hx-ext="sse" sse-connect="/.well-known/mercure?match=lunch/{{id}}">
-  <div id="plan" hx-get="/rpc/lunch_body?code={{code}}" hx-trigger="sse:changed[!document.querySelector('#plan .plan-edit')]" hx-headers='{"X-Fresh": "1"}'>{{{body}}}</div>
-</div>$html$, jsonb_build_object('id', p.id, 'code', p.code, 'body', api.lunch_body(code))));
+    <div id="plan" hx-get="/rpc/lunch_body?code={{code}}" hx-trigger="sse:changed[!document.querySelector('#plan .plan-edit')]" hx-headers='{"X-Fresh": "1"}'>{{{body}}}</div>
+</div>$html$,
+
+            vals => jsonb_build_object('id', p.id, 'code', p.code, 'body', api.lunch_body(code))
+        )
+    );
 end $$;

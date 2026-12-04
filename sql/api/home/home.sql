@@ -3,6 +3,11 @@
 
 create or replace function api.home() returns api."text/html"
 language sql stable as $$
-  select internal.page('Minneapolis skyway guide', '<h1 class="visually-hidden">Skyway map</h1>
-', main_class => '', map => internal.map_svg())
+    select internal.page(
+        title => 'Minneapolis skyway guide',
+        body => '<h1 class="visually-hidden">Skyway map</h1>
+',
+        main_class => '',
+        map => internal.map_svg()
+    )
 $$;

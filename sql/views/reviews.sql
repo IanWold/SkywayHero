@@ -4,4 +4,4 @@
 
 drop view if exists data.live_reviews;
 create view data.live_reviews with (security_invoker = true) as
-  select * from data.reviews where deleted_at is null;
+select * from data.reviews where deleted_at is null;

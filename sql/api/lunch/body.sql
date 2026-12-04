@@ -6,132 +6,206 @@
 create or replace function api.lunch_body(code text) returns api."text/html"
 language plpgsql stable as $$
 declare
-  p          data.lunch_plans := internal.my_plan(code);
-  me         bigint := internal.uid();
-  is_owner   boolean;
-  n_people   int;
-  n_started  int;
-  people     text;
-  missing    text[];
-  invited    text[];
-  dest       record;
-  items      text;
-  main       text;
-  activity   text;
+    p          data.lunch_plans := internal.my_plan(code);
+    me         bigint := internal.uid();
+    is_owner   boolean;
+    n_people   int;
+    n_started  int;
+    people     text;
+    missing    text[];
+    invited    text[];
+    dest       record;
+    items      text;
+    main       text;
+    activity   text;
 begin
-  if p.id is null then
-    return '<p class="text-light">You''re not part of this lunch.</p>';
-  end if;
-  is_owner := p.owner_id = me;
+    if p.id is null then
+        return '<p class="text-light">You''re not part of this lunch.</p>';
+    end if;
+    is_owner := p.owner_id = me;
 
-  -- Who's coming, and who hasn't set where they start
-  select count(*)::int, count(lp.start_building_id)::int,
-         string_agg(internal.participant_row(
-                      plan_code => p.code, name => u.display_name,
-                      is_me => lp.user_id = me, is_organizer => lp.user_id = p.owner_id,
-                      start_building_id => lp.start_building_id, start_building => bl.name),
-                    '' order by lp.joined_at),
-         array_agg(u.display_name order by lp.joined_at) filter (where lp.start_building_id is null)
+    -- Who's coming, and who hasn't set where they start
+    select
+        count(*)::int,
+        count(lp.start_building_id)::int,
+        string_agg(
+            internal.participant_row(
+                plan_code => p.code,
+                name => u.display_name,
+                is_me => lp.user_id = me,
+                is_organizer => lp.user_id = p.owner_id,
+                start_building_id => lp.start_building_id,
+                start_building => bl.name
+            ),
+            ''
+            order by lp.joined_at
+        ),
+        array_agg(u.display_name order by lp.joined_at) filter (where lp.start_building_id is null)
     into n_people, n_started, people, missing
     from data.lunch_participants lp
-    join data.users u on u.id = lp.user_id
-    left join data.buildings bl on bl.id = lp.start_building_id
-   where lp.plan_id = p.id;
+        join data.users u on u.id = lp.user_id
+        left join data.buildings bl on bl.id = lp.start_building_id
+    where lp.plan_id = p.id;
 
-  select array_agg(i.email order by i.at) into invited
-    from data.lunch_invites i where i.plan_id = p.id;
+    select array_agg(i.email order by i.at) into invited from data.lunch_invites i where i.plan_id = p.id;
 
-  if p.status = 'open' then
-    -- Where to: suggestions plus anything already voted for
-    with s as (
-      select * from internal.lunch_suggestions(p.id)
-    ), v as (
-      select lv.business_id, count(*)::int as n,
-             array_agg(u.display_name order by lv.at) as names,
-             bool_or(lv.user_id = me) as mine
-        from data.lunch_votes lv
-        join data.users u on u.id = lv.user_id
-       where lv.plan_id = p.id
-       group by lv.business_id
-    ), c as (
-      select coalesce(s.business_id, v.business_id) as bid, s.max_seconds,
-             coalesce(v.n, 0) as votes, v.names, coalesce(v.mine, false) as mine
-        from s full join v on v.business_id = s.business_id
-    ), ranked as (
-      select c.*, b.slug, b.name, b.price, cat.name as cat, bl.name as bname, r.avg_rating,
-             row_number() over (order by c.votes desc, c.max_seconds nulls last,
-                                         r.avg_rating desc nulls last, b.name) as ord
-        from c
-        join data.live_businesses b on b.id = c.bid
-        join data.categories cat on cat.id = b.category_id
-        join data.buildings bl on bl.id = b.building_id
-        left join data.business_ratings r on r.business_id = b.id
-    )
-    select string_agg(internal.suggestion_row(
-                        plan_code => p.code, business_id => r.bid, slug => r.slug, name => r.name,
-                        category => r.cat, price => r.price, building => r.bname,
-                        max_seconds => r.max_seconds, avg_rating => r.avg_rating,
-                        voters => r.names, mine => r.mine, can_pick => is_owner),
-                      '' order by r.ord)
-      into items
-      from ranked r;
+    if p.status = 'open' then
+        -- Where to: suggestions plus anything already voted for
+        with s as (
+            select * from internal.lunch_suggestions(p.id)
+        ),
 
-    main := internal.where_to_card(p.max_walk_minutes, items, n_started);
+        v as (
+            select
+                lv.business_id,
+                count(*)::int as n,
+                array_agg(u.display_name order by lv.at) as names,
+                bool_or(lv.user_id = me) as mine
+            from data.lunch_votes lv
+                join data.users u on u.id = lv.user_id
+            where lv.plan_id = p.id
+            group by lv.business_id
+        ),
 
-  elsif p.status = 'decided' then
-    -- Where we're going, and everyone's walk there
-    select b.slug, b.name, c.name as category, b.building_id, bl.slug as building_slug, bl.name as building
-      into dest
-      from data.businesses b
-      join data.categories c on c.id = b.category_id
-      join data.buildings bl on bl.id = b.building_id
-     where b.id = p.decided_business_id;
+        c as (
+            select
+                coalesce(s.business_id, v.business_id) as bid,
+                s.max_seconds,
+                coalesce(v.n, 0) as votes,
+                v.names,
+                coalesce(v.mine, false) as mine
+            from s
+                full join v on v.business_id = s.business_id
+        ),
 
-    select string_agg(internal.walk_there_row(
-                        name => u.display_name, start_slug => sb.slug, start_building => sb.name,
-                        dest_slug => dest.building_slug, seconds => w.seconds),
-                      '' order by lp.joined_at)
-      into items
-      from data.lunch_participants lp
-      join data.users u on u.id = lp.user_id
-      left join data.buildings sb on sb.id = lp.start_building_id
-      left join lateral (select tw.seconds from internal.walk_times(lp.start_building_id, p.lunch_at) tw
-                          where tw.node_id = dest.building_id) w on true
-     where lp.plan_id = p.id;
+        ranked as (
+            select
+                c.*,
+                b.slug,
+                b.name,
+                b.price,
+                cat.name as cat,
+                bl.name as bname,
+                r.avg_rating,
+                row_number() over (order by c.votes desc, c.max_seconds nulls last, r.avg_rating desc nulls last, b.name) as ord
+            from c
+                join data.live_businesses b on b.id = c.bid
+                join data.categories cat on cat.id = b.category_id
+                join data.buildings bl on bl.id = b.building_id
+                left join data.business_ratings r on r.business_id = b.id
+        )
 
-    main := internal.decision_card(
-              plan_code => p.code, can_reopen => is_owner, slug => dest.slug, name => dest.name,
-              category => dest.category, building_slug => dest.building_slug, building => dest.building,
-              walks_html => items);
+        select string_agg(
+            internal.suggestion_row(
+                plan_code => p.code,
+                business_id => r.bid,
+                slug => r.slug,
+                name => r.name,
+                category => r.cat,
+                price => r.price,
+                building => r.bname,
+                max_seconds => r.max_seconds,
+                avg_rating => r.avg_rating,
+                voters => r.names,
+                mine => r.mine,
+                can_pick => is_owner
+            ),
+            ''
+            order by r.ord
+        )
+        into items
+        from ranked r;
 
-  else
-    main := '<section class="card"><p class="text-light">This lunch was cancelled.</p></section>';
-  end if;
+        main := internal.where_to_card(p.max_walk_minutes, items, n_started);
 
-  -- What has happened, newest first
-  select string_agg(x.html, '' order by x.id desc) into activity
-    from (select e.id, internal.describe_event(e) as html
-            from data.events e
-           where e.stream = 'lunch:' || p.id
-           order by e.id desc limit 25) x;
+    elsif p.status = 'decided' then
+        -- Where we're going, and everyone's walk there
+        select b.slug, b.name, c.name as category, b.building_id, bl.slug as building_slug, bl.name as building
+        into dest
+        from data.businesses b
+            join data.categories c on c.id = b.category_id
+            join data.buildings bl on bl.id = b.building_id
+        where b.id = p.decided_business_id;
 
-  return internal.plan_head(p) || internal.tpl($html$
+        select string_agg(
+            internal.walk_there_row(
+                name => u.display_name,
+                start_slug => sb.slug,
+                start_building => sb.name,
+                dest_slug => dest.building_slug,
+                seconds => w.seconds
+            ),
+            ''
+            order by lp.joined_at
+        )
+        into items
+        from data.lunch_participants lp
+            join data.users u on u.id = lp.user_id
+            left join data.buildings sb on sb.id = lp.start_building_id
+            left join lateral (
+                select tw.seconds
+                from internal.walk_times(lp.start_building_id, p.lunch_at) tw
+                where tw.node_id = dest.building_id
+            ) w on true
+        where lp.plan_id = p.id;
+
+        main := internal.decision_card(
+            plan_code => p.code,
+            can_reopen => is_owner,
+            slug => dest.slug,
+            name => dest.name,
+            category => dest.category,
+            building_slug => dest.building_slug,
+            building => dest.building,
+            walks_html => items
+        );
+
+    else
+        main := '<section class="card"><p class="text-light">This lunch was cancelled.</p></section>';
+    end if;
+
+    -- What has happened, newest first
+    select string_agg(x.html, '' order by x.id desc)
+    into activity
+    from (
+        select e.id, internal.describe_event(e) as html
+        from data.events e
+        where e.stream = 'lunch:' || p.id
+        order by e.id desc
+        limit 25
+    ) x;
+
+    return internal.plan_head(p) || internal.tpl(
+        template => $html$
 <div class="row">
-  <div class="col-7 vstack gap-4">
-    {{{main}}}
-  </div>
-  <div class="col-5 vstack gap-4">
-    {{{whos_coming}}}
-    <section class="card">
-      <h2>Activity</h2>
-      <ul class="unstyled vstack gap-2 activity">{{{activity}}}</ul>
-    </section>
-    <p class="align-right">{{{cancel_or_leave}}}</p>
-  </div>
-</div>$html$, jsonb_build_object(
-    'main', main,
-    'whos_coming', internal.whos_coming_card(plan_code => p.code, n_people => n_people, people_html => people,
-                                             missing => missing, invited => invited),
-    'activity', activity,
-    'cancel_or_leave', case when p.status <> 'cancelled' then internal.cancel_or_leave_button(p.code, is_owner) else '' end));
+    <div class="col-7 vstack gap-4">
+        {{{main}}}
+    </div>
+    <div class="col-5 vstack gap-4">
+        {{{whos_coming}}}
+        <section class="card">
+            <h2>Activity</h2>
+            <ul class="unstyled vstack gap-2 activity">{{{activity}}}</ul>
+        </section>
+        <p class="align-right">{{{cancel_or_leave}}}</p>
+    </div>
+</div>$html$,
+
+        vals => jsonb_build_object(
+            'main', main,
+            'whos_coming', internal.whos_coming_card(
+                plan_code => p.code,
+                n_people => n_people,
+                people_html => people,
+                missing => missing,
+                invited => invited
+            ),
+            'activity', activity,
+            'cancel_or_leave',
+                case when p.status <> 'cancelled'
+                    then internal.cancel_or_leave_button(p.code, is_owner)
+                    else ''
+                end
+        )
+    );
 end $$;

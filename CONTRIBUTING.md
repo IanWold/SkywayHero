@@ -87,12 +87,33 @@ How pages are written, like components in JSX: an endpoint runs the queries, and
 
 Helpers worth knowing when writing pages: `internal.page()` wraps a fragment in the layout; give it a `map` (`internal.map_svg()`) for a page over the map, and a `main_class` (`panel`, `panel with-map` or `search-panel`). `internal.icon()`, `internal.avatar()` and `internal.avatars()` draw icons and people, and `internal.alert()` an error in a form. `internal.badge()`, `internal.option()` (one option in a select menu) and `internal.plural()` (the word for a count) cover small pieces many pages need, `internal.hx_vals()` makes the JSON for `hx-vals='{{{vals}}}'`, and `internal.place_details()` is the "Pho · $$ · IDS Center" line under a place's name. The markup follows [Oat's components](https://oat.ink/components/), and `static/site.css` covers what Oat doesn't. `internal.flash()` shows a toast, and `internal.reject()` shows an error toast without swapping anything. `internal.redirect()` sends `HX-Redirect`.
 
+## Code style
+
+How the SQL is laid out; `sql/components/route.sql` and `sql/api/place/places.sql` are good examples. Some of it is judgment, not rule: where blank lines help, whether a long HTML tag stays on one line, and when a line is too long, at roughly 120 characters. String literals and `over (…)` clauses aren't split, however long.
+
+- **Indent four spaces,** in SQL and in the HTML inside templates.
+- **A call that fits on one line stays on one line,** with its arguments in order: `internal.place_results_html(q, category, sort)`.
+- **A call that doesn't fit gets one argument per line,** each one named (`template => …`) and indented one level, with the closing parenthesis on a line of its own, level with the line that opened the call. Built-ins whose parameters have no names (`jsonb_build_object`, `concat_ws`, `coalesce`) and aggregates (`string_agg`) take their arguments in order, and an aggregate's `order by` gets a line of its own, like an argument.
+- **`=>` names an argument; `:=` assigns,** or gives a `declare`d variable its first value. Postgres also accepts `:=` for naming an argument, but don't use it.
+- **A `jsonb_build_object` that doesn't fit** gets one key and value per line.
+- **A value that takes several lines** opens on its key's or name's line when it starts with a call or a subquery (`'links', coalesce(`, `vals => jsonb_build_object(`), and its `)` lines up with that line. Any other value, such as a `case`, goes on the lines after its key or name, indented one level.
+- **A function signature that doesn't fit** gets one parameter per line, indented, then `)` alone at the start of a line, and `returns …` and `language …` on lines of their own. When only `returns` doesn't fit, it moves to the next line.
+- **Nothing is lined up in columns,** except the types in `declare` and tables of literal data.
+- **A long expression** breaks before an operator (`||`, `and`, `or`), and each continuation line is indented one level deeper than the line the expression starts on.
+- **plpgsql:** `declare`, `begin` and `end $$;` at column 0, statements indented one level, and each nested block (`if`, `loop`, `exception`) one level more. In `declare`, one variable per line, with the types lined up.
+- **Queries:** `select`, `into`, `from`, `where`, `group by`, `order by` and the other clauses start in the same column, and each `join` is indented one level under its `from`. A select list that doesn't fit puts `select` on a line of its own and one column per line under it, indented; a list of one column stays on the `select` line, however many lines it takes (`select internal.page(`). Conditions that don't fit after `where` (or a join's `on`) go one per line, each `and …` or `or …` one level in.
+- **`insert`, `update` and `delete`** follow the same shape: `insert into t (…)`, `values`, `on conflict`, `set`, `from`, `where` and `returning` start in the same column, and a column, value or `set` list that doesn't fit gets one item per line, like arguments.
+- **CTEs:** `with first as (`, its query indented one level, and `),` on a line of its own. Each later CTE's name starts in the same column as `with`. Leave a blank line between CTEs and before the main query.
+- **A subquery that doesn't fit:** `(` at the end of the line, the query indented one level, and `) alias` on a line of its own.
+- **A `case` that doesn't fit on one line:** with one `when`, write `case when <condition>`, then `then …` and `else …` on lines of their own one level in, and `end` level with `case`. With several, `case` goes on a line of its own, then each `when … then …` one level in (`then` moves to the next line, one level further in, only when the branch doesn't fit), then `else …` and `end`.
+- **A template's HTML starts at column 0,** however deeply the call is nested, and indents four spaces inside. Whether it starts right after `$html$` or on the next line, and likewise for the closing `$html$`, depends on whether that line break belongs in the page (between inline elements it shows as a space), not on style.
+
 ## Testing
 
 - **`scripts/smoke`:** every page renders, sign-in works, errors get the plain pages, and routes and Connects to lists go through junctions. Needs the sample data. Run it after any change.
 - **`tests/browser`:** search as you type and by kind, then two browsers plan one lunch: join from the link, live updates over SSE, editing the details while a live update arrives, voting, a toast, deciding, a review. Run it after changing pages, htmx attributes, `static/`, Caddy or Mercure. Set up once with `cd tests/browser && npm install && npx playwright install chromium`, then `npm test` (`BASE=…` for another address, `SCREENSHOTS=shots` to save screenshots). It adds a lunch plan and a review; `scripts/reset --yes` cleans up.
 - **`tests/railway-sim/compose.yml`:** the Railway setup on your machine: images only, `*.railway.internal` names, `lost+found` in the volume, plain HTTP on port 8081. Use it after changing the Dockerfiles, `scripts/db-start.sh`, `scripts/initdb.sh`, `scripts/migrate.sh` or the Caddy config. Instructions are at the top of the file.
-- **Restructuring SQL** without meaning to change behaviour: save `docker compose exec -T db pg_dump -U postgres -s --no-owner postgres` before, run `scripts/reset --yes`, dump again and diff. The dumps should match.
+- **Restructuring SQL** without meaning to change behaviour: save `docker compose exec -T db pg_dump -U postgres -s --no-owner postgres` before, run `scripts/reset --yes`, dump again and diff. The dumps should match, except after reformatting: function bodies are stored as written, so every reformatted one shows up, and the smoke checks and browser tests are the check instead.
 - **Routing or database startup changes:** also start the read replicas (below) and run the smoke checks against them.
 
 **CI** (`.github/workflows/checks.yml`) runs on every pull request, in two parallel jobs:
