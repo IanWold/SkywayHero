@@ -1,4 +1,44 @@
--- The account page's pieces: the form, and your email addresses.
+-- Your own pages (your lunches, your reviews and your account) and the account page's
+-- pieces: the form, and your email addresses.
+
+-- One of your own pages: a narrow column under tabs that go between them. path is the
+-- page's own address, which gets the selected tab.
+create or replace function internal.account_page(title text, path text, body_html text) returns text
+language sql stable as $$
+    select internal.page(
+        title => title,
+        body => internal.tpl(
+            template => $html$
+<div class="row"><div class="col-6 offset-3">
+    <nav class="tabs" aria-label="Your lunches, reviews and account">{{{tabs}}}</nav>
+    {{{body}}}
+</div></div>$html$,
+
+            vals => jsonb_build_object(
+                'tabs', (
+                    select string_agg(
+                        internal.tpl(
+                            template =>
+                                case when t.href = account_page.path
+                                    then '<a href="{{href}}" aria-current="page">{{label}}</a>'
+                                    else '<a href="{{href}}">{{label}}</a>'
+                                end,
+                            vals => jsonb_build_object('href', t.href, 'label', t.label)
+                        ),
+                        ''
+                        order by t.ord
+                    )
+                    from (values
+                        (1, '/lunch', 'Lunches'),
+                        (2, '/reviews', 'Reviews'),
+                        (3, '/account', 'Account')
+                    ) t(ord, href, label)
+                ),
+                'body', body_html
+            )
+        )
+    )
+$$;
 
 create or replace function internal.account_form() returns text
 language sql stable as $$

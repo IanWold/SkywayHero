@@ -33,14 +33,11 @@ begin
         join data.buildings bl on bl.id = b.building_id
     where r.user_id = internal.uid();
 
-    return internal.page(
+    return internal.account_page(
         title => 'My reviews',
-        body => internal.tpl(
+        path => '/reviews',
+        body_html => internal.tpl(
             template => $html$
-<header class="mb-6">
-    <h1>My reviews</h1>
-    <p class="text-light">{{summary}}</p>
-</header>
 {{{reviews}}}$html$,
 
             vals => jsonb_build_object(
@@ -50,7 +47,7 @@ begin
                         else 'You''ve reviewed ' || n || ' ' || internal.plural(n, 'place', 'places')
                             || '. To change or delete a review, open the place.'
                     end,
-                'reviews', coalesce('<ul class="unstyled rows">' || items || '</ul>', '')
+                'reviews', coalesce('<section class="card"><ul class="unstyled rows">' || items || '</ul></section>', '')
             )
         )
     );
