@@ -38,7 +38,8 @@ declare
 begin
     case e.type
         when 'PlanCreated' then
-            insert into data.lunch_plans (id, code, title, owner_id, lunch_at, max_walk_minutes, created_at)
+            -- Plans from before choose_by took votes.
+            insert into data.lunch_plans (id, code, title, owner_id, lunch_at, max_walk_minutes, choose_by, created_at)
             values (
                 pid,
                 e.payload ->> 'code',
@@ -46,6 +47,7 @@ begin
                 (e.payload ->> 'owner_id')::bigint,
                 (e.payload ->> 'lunch_at')::timestamptz,
                 (e.payload ->> 'max_walk_minutes')::smallint,
+                coalesce(e.payload ->> 'choose_by', 'votes'),
                 e.at
             );
         when 'PlanUpdated' then
@@ -71,6 +73,10 @@ begin
         when 'ParticipantMoved' then
             update data.lunch_participants
             set start_building_id = (e.payload ->> 'start_building_id')::bigint
+            where plan_id = pid and user_id = who;
+        when 'ParticipantPreferencesSet' then
+            update data.lunch_participants
+            set cuisine_id = (e.payload ->> 'cuisine_id')::bigint, budget = (e.payload ->> 'budget')::smallint
             where plan_id = pid and user_id = who;
         when 'ParticipantLeft' then
             delete from data.lunch_votes where plan_id = pid and user_id = who;

@@ -37,6 +37,15 @@ begin
         <label data-field class="col-4">Time <input type="time" name="lunch_time" value="11:45" step="300" required></label>
         <label data-field class="col-4">Walk at most <select name="max_walk">{{{walk_options}}}</select></label>
     </div>
+    <fieldset>
+        <legend>Who picks the place?</legend>
+        <div class="vstack gap-2">
+            <label><input type="radio" name="choose_by" value="votes" checked> Most votes wins</label>
+            <label><input type="radio" name="choose_by" value="skywayhero"> SkywayHero automatically chooses</label>
+            <label><input type="radio" name="choose_by" value="organizer"> I'll pick</label>
+        </div>
+    </fieldset>
+    <label data-field class="pick-place">Place <select name="business_id">{{{places}}}</select></label>
     <button type="submit">Start planning</button>
 </form>
 <section class="card mt-4">
@@ -49,6 +58,7 @@ begin
                 'request_key', gen_random_uuid(),
                 'today', to_char(now() at time zone 'America/Chicago', 'YYYY-MM-DD'),
                 'walk_options', internal.walk_options(10),
+                'places', internal.lunch_place_options(),
                 'upcoming', coalesce(
                     '<ul class="unstyled rows">' || upcoming || '</ul>',
                     '<p class="text-light">Nothing planned yet.</p>'

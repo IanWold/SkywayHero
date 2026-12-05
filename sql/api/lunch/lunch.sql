@@ -26,7 +26,7 @@ begin
 <div class="row"><section class="card col-6 offset-3 align-center">
     <p class="hstack justify-center gap-2 mb-2"><small class="text-light">{{organizer}} invited you to lunch</small></p>
     <h1 class="mt-2">{{title}}</h1>
-    <p class="text-light">{{when}} · {{people}} {{people_word}} so far</p>
+    <p class="text-light">{{when}}{{place}} · {{people}} {{people_word}} so far</p>
     {{{join}}}
 </section></div>$html$,
 
@@ -34,6 +34,7 @@ begin
                     'organizer', t.organizer,
                     'title', t.title,
                     'when', internal.fmt_when(t.lunch_at),
+                    'place', coalesce(' at ' || t.place, ''),
                     'people', t.people,
                     'people_word', internal.plural(t.people, 'person', 'people'),
                     'join',

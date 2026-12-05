@@ -15,6 +15,31 @@ language sql stable as $$
     from unnest(array[3, 5, 10, 15, 20, 30]) m
 $$;
 
+-- The places an organizer can pick when starting a lunch: the restaurants and cafes, by
+-- category, each with its building.
+create or replace function internal.lunch_place_options() returns text
+language sql stable as $$
+    select internal.option('', 'Choose a place') || coalesce(string_agg(g.html, '' order by g.ord, g.name), '')
+    from (
+        select
+            k.ord,
+            c.name,
+            internal.tpl(
+                template => '<optgroup label="{{label}}">{{{options}}}</optgroup>',
+                vals => jsonb_build_object(
+                    'label', c.name,
+                    'options', string_agg(internal.option(b.id::text, b.name || ' · ' || bl.name), '' order by b.name)
+                )
+            ) as html
+        from data.categories c
+            join internal.kinds() k on k.slug = c.kind
+            join data.live_businesses b on b.category_id = c.id
+            join data.buildings bl on bl.id = b.building_id
+        where c.kind in ('restaurants', 'cafes')
+        group by k.ord, c.id, c.name
+    ) g
+$$;
+
 -- An event in a plan's Activity list: when, and what happened.
 create or replace function internal.describe_event(e data.events) returns text
 language sql stable as $$
@@ -34,7 +59,7 @@ language sql stable as $$
                     when 'VoteCast' then '{{subject}} voted for {{place}}'
                     when 'VoteWithdrawn' then '{{subject}} took back their vote for {{place}}'
                     when 'PlanDecided' then '{{who}} picked <strong>{{place}}</strong>'
-                    when 'PlanReopened' then '{{who}} reopened voting'
+                    when 'PlanReopened' then '{{who}} reopened the choice of place'
                     when 'PlanCancelled' then '{{who}} cancelled the lunch'
                     when 'InviteSent' then '{{who}} invited {{invitee}}'
                     else '{{type}}'
@@ -189,15 +214,21 @@ $$;
 -- The pieces of a plan's live part (api.lunch_body), which runs the queries and
 -- passes each piece plain values.
 
--- Someone in Who's coming. You get a menu to change the building you start from;
--- everyone else shows theirs.
+-- Someone in Who's coming. You get menus to change the building you start from and, while
+-- the plan is open, what you're in the mood for and the most you want to spend; everyone
+-- else shows only where they start (what they'd like stays private). Both menus go in one request,
+-- and a change while the last one is on its way replaces it: its answer would swap in a new
+-- form, and htmx would drop the second change.
 create or replace function internal.participant_row(
     plan_code text,
     name text,
     is_me boolean,
     is_organizer boolean,
     start_building_id bigint,
-    start_building text
+    start_building text,
+    cuisine_id bigint,
+    budget smallint,
+    ask_preferences boolean
 )
 returns text
 language sql stable as $$
@@ -205,11 +236,13 @@ language sql stable as $$
         template =>
             case when is_me
                 then $html$
-<li class="hstack">{{{avatar}}}<span><strong>You</strong>{{{organizer}}}</span>
-    <fieldset class="group w-100">
-        <label for="lunch-start">from</label>
-        <select id="lunch-start" name="building_id" hx-post="/rpc/lunch_set_start" hx-vals='{{{vals}}}' hx-trigger="change" hx-target="#plan">{{{buildings}}}</select>
-    </fieldset>
+<li class="vstack gap-2">
+    <div class="hstack">{{{avatar}}}<span><strong>You</strong>{{{organizer}}}</span>
+        <fieldset class="group w-100">
+            <label for="lunch-start">from</label>
+            <select id="lunch-start" name="building_id" hx-post="/rpc/lunch_set_start" hx-vals='{{{vals}}}' hx-trigger="change" hx-target="#plan">{{{buildings}}}</select>
+        </fieldset>
+    </div>{{{preferences}}}
 </li>$html$
                 else $html$
 <li class="hstack">{{{avatar}}}
@@ -226,7 +259,31 @@ language sql stable as $$
             'organizer', case when is_organizer then ' <small class="text-light">organizer</small>' else '' end,
             'start', coalesce('from ' || start_building, 'start not set'),
             'vals', internal.hx_vals(jsonb_build_object('code', plan_code)),
-            'buildings', case when is_me then internal.building_options(start_building_id, 'Choose where you start') end
+            'buildings', case when is_me then internal.building_options(start_building_id, 'Choose where you start') end,
+            'preferences',
+                case when is_me and ask_preferences
+                    then internal.tpl(
+                        template => $html$
+    <form class="hstack preferences" hx-post="/rpc/lunch_set_preferences" hx-trigger="change" hx-sync="this:replace" hx-target="#plan">
+        <input type="hidden" name="code" value="{{code}}">
+        <fieldset class="group">
+            <label for="lunch-cuisine">In the mood for</label>
+            <select id="lunch-cuisine" name="cuisine">{{{cuisines}}}</select>
+        </fieldset>
+        <fieldset class="group">
+            <label for="lunch-budget">Budget</label>
+            <select id="lunch-budget" name="budget">{{{budgets}}}</select>
+        </fieldset>
+    </form>$html$,
+
+                        vals => jsonb_build_object(
+                            'code', plan_code,
+                            'cuisines', internal.cuisine_options(cuisine_id),
+                            'budgets', internal.budget_options(budget)
+                        )
+                    )
+                    else ''
+                end
         )
     )
 $$;
@@ -258,8 +315,10 @@ language sql stable as $$
 $$;
 
 -- A place in Where to?: what and where it is, the longest walk anyone has to it, its
--- rating, who voted for it, and Vote (and Pick, for the organizer). A place someone
--- voted for that's too far for someone (no max_seconds) says so.
+-- rating, and what about it doesn't suit someone, without saying who. SkywayHero's top
+-- three are marked. In a plan that takes votes, who voted for it and Vote; for the
+-- organizer of a plan they pick themselves, Pick. A place someone voted for that's too
+-- far for someone (no max_seconds) says so.
 create or replace function internal.suggestion_row(
     plan_code text,
     business_id bigint,
@@ -270,30 +329,33 @@ create or replace function internal.suggestion_row(
     building text,
     max_seconds int,
     avg_rating numeric,
+    rank int,
+    missing_diets text[],
+    over_budget int,
+    other_cuisine int,
     voters text[],
     mine boolean,
+    can_vote boolean,
     can_pick boolean
 )
 returns text
 language sql stable as $$
     select internal.tpl(
         template => $html$
-<li class="hstack justify-between">
+<li class="hstack justify-between{{top_class}}">
     <span class="vstack gap-1">
-        <a href="/places/{{slug}}"><strong>{{name}}</strong></a>
+        <span class="hstack gap-2"><a href="/places/{{slug}}"><strong>{{name}}</strong></a>{{{top}}}</span>
         <small class="text-light">{{{details}}}</small>
-        <small class="hstack gap-2">{{{walk}}} · {{{stars}}}</small>
+        <small class="hstack gap-2">{{{walk}}} · {{{stars}}}</small>{{{misfits}}}
     </span>
-    <span class="hstack gap-2">
-        <small class="text-light"><strong>{{votes}}</strong> {{votes_word}}</small>{{{voters}}}
-        {{{vote_button}}}
-        {{{pick_button}}}
-    </span>
+    <span class="hstack gap-2">{{{votes}}}{{{pick_button}}}</span>
 </li>$html$,
 
         vals => jsonb_build_object(
+            'top_class', case when rank <= 3 then ' top-pick' else '' end,
             'slug', slug,
             'name', name,
+            'top', case when rank <= 3 then internal.badge('#' || rank || ' pick') else '' end,
             'details', internal.place_details(category, price, building),
             'walk',
                 case when max_seconds is null
@@ -301,21 +363,69 @@ language sql stable as $$
                     else internal.badge(internal.fmt_walk(max_seconds) || ' longest walk', 'secondary')
                 end,
             'stars', internal.stars(avg_rating),
-            'votes', coalesce(cardinality(voters), 0),
-            'votes_word', internal.plural(coalesce(cardinality(voters), 0), 'vote', 'votes'),
-            'voters',
-                case when voters is not null
-                    then internal.avatars(voters, 'Votes from ' || internal.and_list(voters))
+            'misfits',
+                case when m.text <> ''
+                    then internal.tpl(
+                        template => '<small class="misfit">{{{icon}}} {{text}}</small>',
+                        vals => jsonb_build_object('icon', internal.icon('alert'), 'text', m.text)
+                    )
                     else ''
                 end,
-            'vote_button', internal.vote_button(plan_code, business_id, mine),
+            'votes',
+                case when can_vote
+                    then internal.tpl(
+                        template => '<small class="text-light"><strong>{{votes}}</strong> {{votes_word}}</small>{{{voters}}}{{{vote_button}}}',
+                        vals => jsonb_build_object(
+                            'votes', coalesce(cardinality(voters), 0),
+                            'votes_word', internal.plural(coalesce(cardinality(voters), 0), 'vote', 'votes'),
+                            'voters',
+                                case when voters is not null
+                                    then internal.avatars(voters, 'Votes from ' || internal.and_list(voters))
+                                    else ''
+                                end,
+                            'vote_button', internal.vote_button(plan_code, business_id, mine)
+                        )
+                    )
+                    else ''
+                end,
             'pick_button', case when can_pick then internal.pick_button(plan_code, business_id, name) else '' end
         )
     )
+    from (
+        select concat_ws(
+            ' · ',
+            case when cardinality(missing_diets) > 0
+                then 'No ' || internal.or_list(internal.diet_words(missing_diets)) || ' option listed'
+            end,
+            case when over_budget > 0
+                then 'Over budget for ' || over_budget || ' ' || internal.plural(over_budget, 'person', 'people')
+            end,
+            case when other_cuisine > 0
+                then 'Not what ' || other_cuisine || ' ' || internal.plural(other_cuisine, 'person is', 'people are')
+                    || ' in the mood for'
+            end
+        ) as text
+    ) m
 $$;
 
--- An open plan's Where to? card: the suggestions (list items), or why there are none.
-create or replace function internal.where_to_card(max_walk int, items_html text, n_started int) returns text
+-- An open plan's Where to? card: how the plan picks, the dietary needs the group has
+-- (never whose), a warning when no place suits everyone, the place deciding now would
+-- pick (with Decide now for the organizer), and the suggestions (list items); or why there
+-- are none. When the plan takes votes, the most votes wins and a tie goes to the place
+-- higher on the list; when SkywayHero picks, it's the top one.
+create or replace function internal.where_to_card(
+    plan_code text,
+    choose_by text,
+    max_walk int,
+    items_html text,
+    n_started int,
+    suits_everyone boolean,
+    needs text[],
+    leader_id bigint,
+    leader text,
+    can_decide boolean
+)
+returns text
 language sql stable as $$
     select internal.tpl(
         template =>
@@ -324,7 +434,7 @@ language sql stable as $$
                     then $html$
 <section class="card">
     <h2>Where to? <small class="text-light">within {{max_walk}} min of everyone</small></h2>
-    <p class="text-light"><small>Fairest walks first: ranked by votes, then by the longest walk anyone has.</small></p>
+    <p class="text-light"><small>{{how}}</small></p>{{{needs}}}{{{nobody_suits}}}{{{decide}}}
     <ul class="unstyled rows">{{{items}}}</ul>
 </section>$html$
                 when n_started = 0
@@ -333,7 +443,54 @@ language sql stable as $$
                     'To allow a longer walk, edit the details at the top.</p></section>'
             end,
 
-        vals => jsonb_build_object('max_walk', max_walk, 'items', items_html)
+        vals => jsonb_build_object(
+            'max_walk', max_walk,
+            'items', items_html,
+            'how',
+                'Best first: places that suit everyone''s dietary needs, tastes and budgets, then the fairest walk. '
+                    || case choose_by
+                        when 'votes' then 'Vote for the ones you''d like. When the organizer decides, the most votes wins.'
+                        when 'skywayhero' then 'When the organizer decides, SkywayHero goes with the top one.'
+                        else 'The organizer picks.'
+                    end,
+            'needs',
+                case when cardinality(needs) > 0
+                    then internal.tpl(
+                        template => '<p class="text-light"><small>The group needs {{needs}} options. Each place lists its own, so they''re not a guarantee.</small></p>',
+                        vals => jsonb_build_object('needs', internal.and_list(internal.diet_words(needs)))
+                    )
+                    else ''
+                end,
+            'nobody_suits',
+                case when not suits_everyone
+                    then internal.tpl(
+                        template => '<div role="alert" data-variant="warning" class="mb-4"><p>Nothing within {{max_walk}} min suits everyone, so the places that suit the most people come first.</p></div>',
+                        vals => jsonb_build_object('max_walk', max_walk)
+                    )
+                    else ''
+                end,
+            'decide',
+                case when choose_by in ('votes', 'skywayhero') and leader is not null
+                    then internal.tpl(
+                        template => '<p class="hstack justify-between decide"><span>If decided now: <strong>{{leader}}</strong></span>{{{button}}}</p>',
+                        vals => jsonb_build_object(
+                            'leader', leader,
+                            'button',
+                                case when can_decide
+                                    then internal.tpl(
+                                        template => $html$<button class="small" hx-post="/rpc/lunch_decide" hx-target="#plan" hx-vals='{{{vals}}}' hx-confirm="Go to {{leader}}? Everyone gets an email.">Decide now</button>$html$,
+                                        vals => jsonb_build_object(
+                                            'vals', internal.hx_vals(jsonb_build_object('code', plan_code, 'business_id', leader_id)),
+                                            'leader', leader
+                                        )
+                                    )
+                                    else ''
+                                end
+                        )
+                    )
+                    else ''
+                end
+        )
     )
 $$;
 
@@ -367,10 +524,11 @@ language sql stable as $$
     )
 $$;
 
--- A decided plan's card: where we're going, everyone's walk there (list items), and
--- Reopen voting for the organizer.
+-- A decided plan's card: where we're going, everyone's walk there (list items), and for
+-- the organizer, a button to choose again (Reopen voting, when the plan takes votes).
 create or replace function internal.decision_card(
     plan_code text,
+    choose_by text,
     can_reopen boolean,
     slug text,
     name text,
@@ -401,8 +559,11 @@ language sql stable as $$
             'reopen',
                 case when can_reopen
                     then internal.tpl(
-                        template => $html$<button class="outline small" hx-post="/rpc/lunch_reopen" hx-target="#plan" hx-vals='{{{vals}}}'>Reopen voting</button>$html$,
-                        vals => jsonb_build_object('vals', internal.hx_vals(jsonb_build_object('code', plan_code)))
+                        template => $html$<button class="outline small" hx-post="/rpc/lunch_reopen" hx-target="#plan" hx-vals='{{{vals}}}'>{{label}}</button>$html$,
+                        vals => jsonb_build_object(
+                            'vals', internal.hx_vals(jsonb_build_object('code', plan_code)),
+                            'label', case when choose_by = 'votes' then 'Reopen voting' else 'Choose again' end
+                        )
                     )
                     else ''
                 end
@@ -446,7 +607,7 @@ language sql stable as $$
             'missing',
                 case when missing is not null
                     then internal.tpl(
-                        template => '<p class="text-light"><small>{{names}} {{verb}} set a starting building yet, so suggestions don''t count them.</small></p>',
+                        template => '<p class="text-light"><small>{{names}} {{verb}} set a starting building yet, so suggestions don''t count their walk.</small></p>',
                         vals => jsonb_build_object(
                             'names', array_to_string(missing, ', '),
                             'verb', internal.plural(cardinality(missing), 'hasn''t', 'haven''t')

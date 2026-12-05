@@ -38,6 +38,7 @@ begin
     </div>
     <label data-field>Description <textarea name="description" rows="3">{{description}}</textarea></label>
     <label data-field>Extra search words <input name="tags" value="{{tags}}" placeholder="pho, banh mi, vegan"></label>
+    {{{diets}}}
     <div class="row">
         <label data-field class="col-4">Hours <input name="hours_note" value="{{hours_note}}" placeholder="Mon-Fri 7am-3pm"></label>
         <label data-field class="col-4">Phone <input name="phone" value="{{phone}}"></label>
@@ -78,10 +79,15 @@ begin
                 'suite', b.suite,
                 'prices', (
                     select string_agg(internal.option(v, label, v = coalesce(b.price::text, '')), '' order by v)
-                    from (values ('', 'Not set'), ('1', '$'), ('2', '$$'), ('3', '$$$'), ('4', '$$$$')) o(v, label)
+                    from (values ('', 'Not set'), ('1', '$'), ('2', '$$'), ('3', '$$$')) o(v, label)
                 ),
                 'description', b.description,
                 'tags', b.tags,
+                'diets', internal.diet_fieldset(
+                    legend => 'Dietary options',
+                    hint => 'What the place says it offers. Lunch suggestions look for them.',
+                    selected => b.diets
+                ),
                 'hours_note', b.hours_note,
                 'phone', b.phone,
                 'website', b.website,

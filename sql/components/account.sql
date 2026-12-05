@@ -49,12 +49,18 @@ language sql stable as $$
         <small data-hint>What others see. Letters, numbers, dots, dashes and underscores.</small></label>
     <label data-field>Your building <select name="home">{{{buildings}}}</select>
         <small data-hint>Walking times and lunch suggestions start here.</small></label>
+    {{{diets}}}
     <button type="submit">Save</button>
 </form>$html$,
 
         vals => jsonb_build_object(
             'username', u.username,
-            'buildings', internal.building_options(u.home_building_id, 'Not set')
+            'buildings', internal.building_options(u.home_building_id, 'Not set'),
+            'diets', internal.diet_fieldset(
+                legend => 'Dietary needs',
+                hint => 'Lunch suggestions look for places that list these. The others in a lunch see what the group needs, never whose needs they are.',
+                selected => internal.my_diets()
+            )
         )
     )
     from data.users u

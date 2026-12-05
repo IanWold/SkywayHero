@@ -1,5 +1,5 @@
 // Accounts: signing up, signing in with a username (in any case) or any of your email
-// addresses, signing out, and changing your username and addresses.
+// addresses, signing out, and changing your username, addresses and dietary needs.
 import { test, expect, PASSWORD, unique, signIn, signOut } from './fixtures.js';
 
 test('sign up, get a welcome email, then sign in with the username or the email', async ({ page, mail }) => {
@@ -70,6 +70,27 @@ test('change your username', async ({ newPerson }) => {
     await signOut(page);
     await signIn(page, renamed);
     await expect(page.getByRole('button', { name: 'Account menu' })).toBeVisible();
+});
+
+test('set your dietary needs, and untick one', async ({ newPerson }) => {
+    const { page } = await newPerson('hana');
+    await page.goto('/account');
+    await page.getByLabel('Vegan').check();
+    await page.getByLabel('Halal').check();
+    await page.getByRole('button', { name: 'Save' }).click();
+    await expect(page.getByText('Saved.')).toBeVisible();
+
+    await page.reload();
+    await expect(page.getByLabel('Vegan')).toBeChecked();
+    await expect(page.getByLabel('Halal')).toBeChecked();
+    await expect(page.getByLabel('Kosher')).not.toBeChecked();
+
+    await page.getByLabel('Halal').uncheck();
+    await page.getByRole('button', { name: 'Save' }).click();
+    await expect(page.getByText('Saved.')).toBeVisible();
+    await page.reload();
+    await expect(page.getByLabel('Vegan')).toBeChecked();
+    await expect(page.getByLabel('Halal')).not.toBeChecked();
 });
 
 test('add an email address, sign in with it, make it primary and remove the first one', async ({ newPerson }) => {

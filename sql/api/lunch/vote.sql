@@ -8,6 +8,8 @@ declare
 begin
     if err is not null then
         return internal.reject(err);
+    elsif p.choose_by <> 'votes' then
+        return internal.reject('This lunch doesn''t take votes.');
     elsif not exists (select 1 from data.live_businesses b where b.id = lunch_vote.business_id) then
         return internal.reject('That place is no longer listed.');
     end if;

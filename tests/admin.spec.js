@@ -18,7 +18,7 @@ test('the admin pages ask you to sign in, and keep out people who are not admins
     await expect(someone.getByRole('heading', { level: 1 })).toHaveText('Admins only');
 });
 
-test('add a place, find it, edit it, then close it', async ({ admin, page, consoleErrors }) => {
+test('add a place, find it, edit it (price and dietary options), then close it', async ({ admin, page, consoleErrors }) => {
     const { name, slug } = await addPlace(admin, { building: 'Capella Tower', category: 'Soup' });
     await expect(admin.getByRole('heading', { level: 1 })).toHaveText(name);
     await expect(admin.getByRole('main')).toContainText('Soup');
@@ -31,11 +31,19 @@ test('add a place, find it, edit it, then close it', async ({ admin, page, conso
     await admin.getByRole('link', { name: 'Edit', exact: true }).click();
     await expect(admin).toHaveURL(`/admin/places/${slug}`);
     await admin.getByLabel('Description').fill('Six soups a day, and bread.');
+    await expect(admin.getByLabel('Price').locator('option')).toHaveText(['Not set', '$', '$$', '$$$']);
+    await admin.getByLabel('Price').selectOption('$$');
+    await admin.getByLabel('Vegan').check();
+    await admin.getByLabel('Gluten-free').check();
     await admin.getByRole('button', { name: 'Save' }).click();
     await expect(admin).toHaveURL(`/places/${slug}`);
     await expect(admin.getByRole('main')).toContainText('Six soups a day, and bread.');
+    await expect(admin.getByRole('main')).toContainText('Soup · $$');
 
     await admin.getByRole('link', { name: 'Edit', exact: true }).click();
+    await expect(admin.getByLabel('Vegan')).toBeChecked();
+    await expect(admin.getByLabel('Gluten-free')).toBeChecked();
+    await expect(admin.getByLabel('Halal')).not.toBeChecked();
     await admin.getByRole('button', { name: 'Mark as closed' }).click();
     await expect(admin).toHaveURL('/places');
     consoleErrors.allow(/status of 404/);

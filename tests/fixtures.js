@@ -40,11 +40,18 @@ export async function signOut(page) {
     await expect(page.getByRole('banner').getByRole('link', { name: 'Sign in' })).toBeVisible();
 }
 
-// Start a lunch on the next weekday and return its address.
-export async function startLunch(page, title = 'Test lunch') {
+// Start a lunch on the next weekday and return its address. Everyone votes on the place,
+// unless SkywayHero is to pick it, or the organizer picks a place (as the menu shows it:
+// 'Lakes Curry Kitchen · Ameriprise Financial Center').
+export async function startLunch(page, title = 'Test lunch', { skywayhero = false, place } = {}) {
     await page.goto('/lunch');
     await page.getByLabel("What's the occasion?").fill(title);
-    await page.getByLabel('Day').fill(nextWeekday());
+    await page.getByLabel('Day', { exact: true }).fill(nextWeekday());
+    if (skywayhero) await page.getByLabel('SkywayHero picks').check();
+    if (place) {
+        await page.getByLabel("I'll pick").check();
+        await page.getByRole('combobox', { name: /^Place/ }).selectOption({ label: place });
+    }
     await page.getByRole('button', { name: 'Start planning' }).click();
     await page.waitForURL(/\/lunch\/[a-z0-9]+$/);
     return new URL(page.url()).pathname;

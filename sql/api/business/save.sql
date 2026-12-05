@@ -1,5 +1,7 @@
 -- POST /rpc/business_save  Admin saves a place.
 
+-- Each dietary option is a checkbox of its own, sent only when it's ticked.
+
 create or replace function api.business_save(
     id text,
     version text,
@@ -14,12 +16,24 @@ create or replace function api.business_save(
     tags text,
     hours_note text,
     phone text,
-    website text
+    website text,
+    vegetarian text default '',
+    vegan text default '',
+    gluten_free text default '',
+    halal text default '',
+    kosher text default ''
 )
 returns api."text/html"
 language plpgsql as $$
 declare
     s        text := coalesce(nullif(internal.slugify(business_save.slug), ''), internal.slugify(business_save.name));
+    options  text[] := internal.diet_list(
+        vegetarian => business_save.vegetarian,
+        vegan => business_save.vegan,
+        gluten_free => business_save.gluten_free,
+        halal => business_save.halal,
+        kosher => business_save.kosher
+    );
     new_slug text;
 begin
     if not internal.is_admin() then
@@ -44,7 +58,8 @@ begin
                 tags,
                 hours_note,
                 phone,
-                website
+                website,
+                diets
             )
             values (
                 s,
@@ -58,7 +73,8 @@ begin
                 nullif(trim(business_save.tags), ''),
                 nullif(trim(business_save.hours_note), ''),
                 nullif(trim(business_save.phone), ''),
-                nullif(trim(business_save.website), '')
+                nullif(trim(business_save.website), ''),
+                options
             )
             returning businesses.slug into new_slug;
         else
@@ -77,6 +93,7 @@ begin
                 hours_note = nullif(trim(business_save.hours_note), ''),
                 phone = nullif(trim(business_save.phone), ''),
                 website = nullif(trim(business_save.website), ''),
+                diets = options,
                 version = b.version + 1
             where b.id = business_save.id::bigint and b.version = business_save.version::int
             returning b.slug into new_slug;

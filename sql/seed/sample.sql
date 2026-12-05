@@ -144,74 +144,74 @@ insert into data.categories (slug, name, kind) values
   ('hotel', 'Hotel', 'hotels');
 
 -- Places. The businesses are fictional; the landmarks are real. No hotels yet.
-insert into data.businesses (slug, name, building_id, category_id, price, tags, description, hours_note)
-select v.slug, v.name, b.id, c.id, v.price, v.tags, v.description, v.hours
+insert into data.businesses (slug, name, building_id, category_id, price, tags, description, hours_note, diets)
+select v.slug, v.name, b.id, c.id, v.price, v.tags, v.description, v.hours, v.diets::text[]
   from (values
     ('second-floor-pho', 'Second Floor Pho', 'gaviidae-common', 'asian', 1, 'pho, noodles, banh mi, soup, vietnamese',
-       'Big bowls of pho and banh mi, fast enough for a 30-minute lunch.', 'Mon-Fri 10:30am-3pm'),
+       'Big bowls of pho and banh mi, fast enough for a 30-minute lunch.', 'Mon-Fri 10:30am-3pm', '{gluten_free}'),
     ('skyline-sandwich', 'Skyline Sandwich Co.', 'ids-center', 'sandwiches', 1, 'sandwiches, deli, soup, salad',
-       'Made-to-order sandwiches and a soup of the day.', 'Mon-Fri 7am-3pm'),
+       'Made-to-order sandwiches and a soup of the day.', 'Mon-Fri 7am-3pm', '{vegetarian}'),
     ('crosswalk-tacos', 'Crosswalk Tacos', 'baker-center', 'mexican', 1, 'tacos, burritos, bowls, vegetarian',
-       'Street-style tacos and burrito bowls.', 'Mon-Fri 10:30am-2:30pm'),
+       'Street-style tacos and burrito bowls.', 'Mon-Fri 10:30am-2:30pm', '{vegetarian,gluten_free}'),
     ('marquette-greens', 'Marquette Greens', 'wells-fargo-center', 'salads-bowls', 2, 'salad, grain bowls, vegan, gluten free',
-       'Chopped salads and warm grain bowls.', 'Mon-Fri 10:30am-3pm'),
+       'Chopped salads and warm grain bowls.', 'Mon-Fri 10:30am-3pm', '{vegan,gluten_free}'),
     ('prairie-burger', 'Prairie Burger Bar', 'city-center', 'american', 2, 'burgers, fries, shakes',
-       'Smash burgers and crinkle fries.', 'Mon-Sat 11am-8pm'),
+       'Smash burgers and crinkle fries.', 'Mon-Sat 11am-8pm', '{}'),
     ('nicollet-noodle', 'Nicollet Noodle House', 'daytons-project', 'asian', 2, 'noodles, dumplings, ramen, chinese',
-       'Hand-pulled noodles and dumplings.', 'Mon-Fri 11am-7pm'),
+       'Hand-pulled noodles and dumplings.', 'Mon-Fri 11am-7pm', '{vegetarian}'),
     ('level-two-pizza', 'Level Two Pizza', 'us-bancorp-center', 'pizza', 1, 'pizza by the slice, salad',
-       'Pizza by the slice, ready when you walk up.', 'Mon-Fri 10:30am-3pm'),
+       'Pizza by the slice, ready when you walk up.', 'Mon-Fri 10:30am-3pm', '{vegetarian}'),
     ('cedar-and-sumac', 'Cedar & Sumac', 'capella-tower', 'mediterranean', 2, 'falafel, shawarma, hummus, vegetarian',
-       'Falafel, shawarma plates and fresh pita.', 'Mon-Fri 10:30am-3pm'),
+       'Falafel, shawarma plates and fresh pita.', 'Mon-Fri 10:30am-3pm', '{vegan,halal}'),
     ('lakes-curry', 'Lakes Curry Kitchen', 'ameriprise-center', 'indian', 2, 'curry, biryani, tikka, vegetarian',
-       'Rotating curries over rice, with a vegetarian option every day.', 'Mon-Fri 11am-2:30pm'),
+       'Rotating curries over rice, with a vegetarian option every day.', 'Mon-Fri 11am-2:30pm', '{vegetarian,halal,gluten_free}'),
     ('skyway-sushi', 'Skyway Sushi Bar', 'medical-arts', 'sushi', 3, 'sushi, poke, japanese',
-       'Rolls, poke bowls and bento boxes.', 'Mon-Fri 11am-3pm'),
+       'Rolls, poke bowls and bento boxes.', 'Mon-Fri 11am-3pm', '{gluten_free}'),
     ('gopher-state-soup', 'Gopher State Soup', 'rand-tower', 'soup', 1, 'soup, chili, bread bowls',
-       'Six soups a day, two of them vegan.', 'Mon-Fri 10:30am-2pm'),
+       'Six soups a day, two of them vegan.', 'Mon-Fri 10:30am-2pm', '{vegan}'),
     ('bean-and-bridge', 'Bean & Bridge Coffee', 'ids-center', 'coffee-bakery', 1, 'coffee, espresso, pastries, breakfast',
-       'Espresso and pastries in the middle of everything.', 'Mon-Fri 6:30am-4pm, Sat 9am-2pm'),
+       'Espresso and pastries in the middle of everything.', 'Mon-Fri 6:30am-4pm, Sat 9am-2pm', '{vegetarian}'),
     ('daily-rise', 'Daily Rise Bakery', 'pillsbury-center', 'coffee-bakery', 1, 'bakery, croissants, coffee, breakfast',
-       'Croissants, scones and a short coffee menu.', 'Mon-Fri 6:30am-2pm'),
+       'Croissants, scones and a short coffee menu.', 'Mon-Fri 6:30am-2pm', '{vegetarian}'),
     ('civic-cafe', 'Civic Center Cafe', 'government-center', 'american', 1, 'cafeteria, breakfast, grill, salad bar',
-       'Cafeteria with a grill and a salad bar.', 'Mon-Fri 7am-2pm'),
+       'Cafeteria with a grill and a salad bar.', 'Mon-Fri 7am-2pm', '{vegetarian}'),
     ('riverfront-ramen', 'Riverfront Ramen', 'capella-tower', 'asian', 2, 'ramen, noodles, japanese, gyoza',
-       'Tonkotsu and miso ramen, gyoza on the side.', 'Mon-Fri 11am-3pm'),
+       'Tonkotsu and miso ramen, gyoza on the side.', 'Mon-Fri 11am-3pm', '{}'),
     ('big-sky-bowls', 'Big Sky Bowls', 'daytons-project', 'salads-bowls', 2, 'bowls, rice, salad, protein',
-       'Build-your-own rice and salad bowls.', 'Mon-Fri 10:30am-3pm'),
+       'Build-your-own rice and salad bowls.', 'Mon-Fri 10:30am-3pm', '{vegan,gluten_free}'),
     ('twin-spoon-diner', 'Twin Spoon Diner', 'baker-center', 'american', 1, 'diner, breakfast, burgers, pie',
-       'Breakfast all day and pie by the slice.', 'Mon-Fri 6:30am-2pm'),
+       'Breakfast all day and pie by the slice.', 'Mon-Fri 6:30am-2pm', '{vegetarian}'),
     ('skyway-pharmacy', 'Skyway Pharmacy', 'gaviidae-common', 'pharmacy', null, 'pharmacy, prescriptions, cold medicine',
-       null, 'Mon-Fri 8am-6pm'),
+       null, 'Mon-Fri 8am-6pm', '{}'),
     ('sharp-line-barbers', 'Sharp Line Barbers', 'baker-center', 'barber-salon', 2, 'haircut, barber, shave',
-       null, 'Mon-Fri 7am-6pm, walk-ins welcome'),
+       null, 'Mon-Fri 7am-6pm, walk-ins welcome', '{}'),
     ('heel-to-toe', 'Heel to Toe Shoe Repair', 'wells-fargo-center', 'shoe-repair', null, 'shoe repair, shine, keys',
-       null, 'Mon-Fri 8am-5pm'),
+       null, 'Mon-Fri 8am-5pm', '{}'),
     ('corner-convenience', 'Corner Convenience', 'city-center', 'convenience', 1, 'snacks, drinks, gum, phone chargers',
-       null, 'Mon-Sat 7am-7pm'),
+       null, 'Mon-Sat 7am-7pm', '{}'),
     ('pressed-cleaners', 'Pressed Dry Cleaning', 'capella-tower', 'dry-cleaning', null, 'dry cleaning, alterations, tailor',
-       null, 'Mon-Fri 7am-6pm'),
+       null, 'Mon-Fri 7am-6pm', '{}'),
     ('ship-shape', 'Ship Shape Postal', 'ameriprise-center', 'shipping', null, 'shipping, printing, stamps, notary',
-       null, 'Mon-Fri 8am-5:30pm'),
+       null, 'Mon-Fri 8am-5:30pm', '{}'),
     ('level-up-fitness', 'Level Up Fitness', 'us-bancorp-center', 'fitness', 2, 'gym, classes, spin, yoga',
-       null, 'Mon-Fri 5:30am-8pm'),
+       null, 'Mon-Fri 5:30am-8pm', '{}'),
     ('crystal-court', 'Crystal Court', 'ids-center', 'landmark', null, 'atrium, glass roof, meeting point',
-       'The glass-roofed atrium at the heart of IDS Center, where skyways from four directions meet.', null),
+       'The glass-roofed atrium at the heart of IDS Center, where skyways from four directions meet.', null, '{}'),
     ('city-hall-rotunda', 'City Hall rotunda', 'city-hall', 'landmark', null, 'father of waters, statue, historic',
-       'City Hall''s rotunda, home of the Father of Waters statue.', 'Mon-Fri 6:30am-6pm')
-  ) v(slug, name, building, category, price, tags, description, hours)
+       'City Hall''s rotunda, home of the Father of Waters statue.', 'Mon-Fri 6:30am-6pm', '{}')
+  ) v(slug, name, building, category, price, tags, description, hours, diets)
   join data.buildings b on b.slug = v.building
   join data.categories c on c.slug = v.category;
 
--- Demo people (password: skyway-demo)
-insert into data.users (username, pw_hash, home_building_id, is_admin)
-select v.name, crypt('skyway-demo', gen_salt('bf', 10)), b.id, v.admin
+-- Demo people (password: skyway-demo). Carol is vegetarian.
+insert into data.users (username, pw_hash, home_building_id, is_admin, diets)
+select v.name, crypt('skyway-demo', gen_salt('bf', 10)), b.id, v.admin, v.diets::text[]
   from (values
-    ('Alice', 'ids-center', true),
-    ('Bob', 'capella-tower', false),
-    ('Carol', 'us-bancorp-center', false),
-    ('Dave', null, false)
-  ) v(name, home, admin)
+    ('Alice', 'ids-center', true, '{}'),
+    ('Bob', 'capella-tower', false, '{}'),
+    ('Carol', 'us-bancorp-center', false, '{vegetarian}'),
+    ('Dave', null, false, '{}')
+  ) v(name, home, admin, diets)
   left join data.buildings b on b.slug = v.home;
 
 insert into data.user_emails (email, user_id, is_primary)
