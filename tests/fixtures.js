@@ -47,7 +47,7 @@ export async function startLunch(page, title = 'Test lunch', { skywayhero = fals
     await page.goto('/lunch');
     await page.getByLabel("What's the occasion?").fill(title);
     await page.getByLabel('Day', { exact: true }).fill(nextWeekday());
-    if (skywayhero) await page.getByLabel('SkywayHero picks').check();
+    if (skywayhero) await page.getByLabel('SkywayHero automatically chooses').check();
     if (place) {
         await page.getByLabel("I'll pick").check();
         await page.getByRole('combobox', { name: /^Place/ }).selectOption({ label: place });
