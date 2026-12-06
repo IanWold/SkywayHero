@@ -53,13 +53,15 @@ begin
     -- Subscribe to this plan's topic; on "changed", refetch the body from the primary.
     -- static/app.js drops the refetch while you're editing the details in the header or
     -- typing in the invite box, which it would wipe: Save, Cancel and Invite bring the
-    -- plan up to date afterwards.
+    -- plan up to date afterwards. The swap settles at once (settle:0ms, which the plan's
+    -- forms inherit): during htmx's default 20 ms settle the new controls aren't wired up
+    -- yet, so a choice made just after an update would show but never be saved.
     return internal.page(
         title => p.title,
         body => internal.tpl(
             template => $html$
 <div class="lunch" hx-ext="sse" sse-connect="/.well-known/mercure?match=lunch/{{id}}">
-    <div id="plan" hx-get="/rpc/lunch_body?code={{code}}" hx-trigger="sse:changed">{{{body}}}</div>
+    <div id="plan" hx-get="/rpc/lunch_body?code={{code}}" hx-trigger="sse:changed" hx-swap="innerHTML settle:0ms">{{{body}}}</div>
 </div>$html$,
 
             vals => jsonb_build_object('id', p.id, 'code', p.code, 'body', api.lunch_body(code))

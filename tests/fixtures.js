@@ -40,9 +40,16 @@ export async function signOut(page) {
     await expect(page.getByRole('banner').getByRole('link', { name: 'Sign in' })).toBeVisible();
 }
 
-// Start a lunch on the next weekday and return its address. Everyone votes on the place,
-// unless SkywayHero is to pick it, or the organizer picks a place (as the menu shows it:
-// 'Lakes Curry Kitchen · Ameriprise Financial Center').
+// Resolves once a lunch plan's page has subscribed to its live updates (Mercure has answered
+// the page's EventSource). Start waiting before the page loads. An update sent before then
+// never reaches the page, so wait for this before someone else changes the plan.
+export function subscribed(page) {
+    return page.waitForResponse(r => r.url().includes('/.well-known/mercure'));
+}
+
+// Start a lunch on the next weekday and return its address, once the plan's page follows its
+// live updates. Everyone votes on the place, unless SkywayHero is to pick it, or the organizer
+// picks a place (as the menu shows it: 'Lakes Curry Kitchen · Ameriprise Financial Center').
 export async function startLunch(page, title = 'Test lunch', { skywayhero = false, place } = {}) {
     await page.goto('/lunch');
     await page.getByLabel("What's the occasion?").fill(title);
@@ -52,8 +59,10 @@ export async function startLunch(page, title = 'Test lunch', { skywayhero = fals
         await page.getByLabel("I'll pick").check();
         await page.getByRole('combobox', { name: /^Place/ }).selectOption({ label: place });
     }
+    const live = subscribed(page);
     await page.getByRole('button', { name: 'Start planning' }).click();
     await page.waitForURL(/\/lunch\/[a-z0-9]+$/);
+    await live;
     return new URL(page.url()).pathname;
 }
 

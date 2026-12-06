@@ -3,7 +3,7 @@
 // the organizer picks), dietary needs, cuisine and budget, inviting people, leaving and
 // cancelling. Everyone else's page follows along by itself (live updates over SSE), but
 // never wipes what someone is typing in the plan.
-import { test, expect, unique, nextWeekday, startLunch } from './fixtures.js';
+import { test, expect, unique, nextWeekday, startLunch, subscribed } from './fixtures.js';
 
 // The places the plan suggests (each has a Vote button), the Where to? card and its places,
 // and the Who's coming card.
@@ -21,6 +21,14 @@ async function setNeeds(page, ...needs) {
     await expect(page.getByText('Saved.')).toBeVisible();
 }
 
+// Press Join this lunch on a plan's invite card, and wait until the plan's page that follows is
+// subscribed to live updates: one sent before then wouldn't reach it.
+async function join(page) {
+    const live = subscribed(page);
+    await page.getByRole('button', { name: 'Join this lunch' }).click();
+    await live;
+}
+
 // Waits for a live update to refetch the plan on this page, then a moment for htmx to swap
 // it in, or not. Call it before the change that sends the update.
 async function liveUpdate(page) {
@@ -35,7 +43,7 @@ async function lunchForTwo(newPerson) {
     const bob = await newPerson('bob', { home: 'Rand Tower' });
     const url = await startLunch(alice.page);
     await bob.page.goto(url);
-    await bob.page.getByRole('button', { name: 'Join this lunch' }).click();
+    await join(bob.page);
     await expect(alice.page.locator('#plan')).toContainText("Who's coming (2)");
     return { alice, bob, url };
 }
@@ -48,7 +56,7 @@ test('start a lunch and join it from the link: the organizer sees it happen', as
     await expect(alice.page.locator('#plan')).toContainText(`Invite link ${url}`);
 
     await bob.page.goto(url);
-    await bob.page.getByRole('button', { name: 'Join this lunch' }).click();
+    await join(bob.page);
     await expect(bob.page.locator('#plan h1')).toHaveText('Team lunch');
     await expect(whosComing(alice.page)).toContainText("Who's coming (2)");
     await expect(alice.page.locator('.activity')).toContainText(`${bob.username} joined`);
@@ -90,7 +98,7 @@ test('SkywayHero picks: places that list everyone\'s dietary needs come first, a
     await setNeeds(bob.page, 'Vegan');
     const url = await startLunch(alice.page, 'Test lunch', { skywayhero: true });
     await bob.page.goto(url);
-    await bob.page.getByRole('button', { name: 'Join this lunch' }).click();
+    await join(bob.page);
 
     // Of the places within 10 minutes of both, these three list vegan options, nearest first.
     await expect(whereTo(alice.page)).toContainText('The group needs vegan options.');
@@ -143,14 +151,16 @@ test('the organizer picks the place when starting a lunch, and can choose again 
     await alice.page.getByRole('button', { name: 'Start planning' }).click();
     await expect(alice.page.getByText('Pick a place, or let everyone vote.')).toBeVisible();
     await alice.page.getByRole('combobox', { name: /^Place/ }).selectOption({ label: 'Lakes Curry Kitchen · Ameriprise Financial Center' });
+    const live = subscribed(alice.page);
     await alice.page.getByRole('button', { name: 'Start planning' }).click();
     await alice.page.waitForURL(/\/lunch\/[a-z0-9]+$/);
+    await live;
     const url = new URL(alice.page.url()).pathname;
     await expect(alice.page.locator('#plan section').filter({ hasText: "We're going to" }).getByRole('heading', { name: 'Lakes Curry Kitchen' })).toBeVisible();
 
     await bob.page.goto(url);
     await expect(bob.page.getByRole('main')).toContainText(' at Lakes Curry Kitchen · 1 person so far');
-    await bob.page.getByRole('button', { name: 'Join this lunch' }).click();
+    await join(bob.page);
     await expect(bob.page.locator('#plan section').filter({ hasText: "We're going to" }).getByRole('heading', { name: 'Lakes Curry Kitchen' })).toBeVisible();
     await expect(bob.page.getByRole('button', { name: 'Choose again' })).toHaveCount(0);
 
