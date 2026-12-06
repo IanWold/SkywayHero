@@ -2,7 +2,10 @@
 
 -- The live part of the plan page: its header, then where to go (or where we're
 -- going) beside who's coming and what has happened. The queries are here; the
--- pieces they fill are components in sql/components/lunch.sql.
+-- pieces they fill are components in sql/components/lunch.sql. Where to? lists the
+-- places in SkywayHero's order (internal.lunch_suggestions); the place deciding now
+-- would pick is the one with the most votes when the plan takes votes (a tie goes to
+-- the one higher on the list), and otherwise the top one.
 create or replace function api.lunch_body(code text) returns api."text/html"
 language plpgsql stable as $$
 declare
@@ -16,6 +19,9 @@ declare
     invited    text[];
     dest       record;
     items      text;
+    leader_id  bigint;
+    leader     text;
+    top_suits  int;
     main       text;
     activity   text;
 begin
@@ -36,7 +42,10 @@ begin
                 is_me => lp.user_id = me,
                 is_organizer => lp.user_id = p.owner_id,
                 start_building_id => lp.start_building_id,
-                start_building => bl.name
+                start_building => bl.name,
+                cuisine_id => lp.cuisine_id,
+                budget => lp.budget,
+                ask_preferences => p.status = 'open'
             ),
             ''
             order by lp.joined_at
@@ -74,6 +83,11 @@ begin
             select
                 coalesce(s.business_id, v.business_id) as bid,
                 s.max_seconds,
+                s.rank,
+                s.suits,
+                s.missing_diets,
+                s.over_budget,
+                s.other_cuisine,
                 coalesce(v.n, 0) as votes,
                 v.names,
                 coalesce(v.mine, false) as mine
@@ -90,7 +104,8 @@ begin
                 cat.name as cat,
                 bl.name as bname,
                 r.avg_rating,
-                row_number() over (order by c.votes desc, c.max_seconds nulls last, r.avg_rating desc nulls last, b.name) as ord
+                row_number() over (order by c.rank nulls last, b.name) as ord,
+                row_number() over (order by case when p.choose_by = 'votes' then c.votes end desc nulls last, c.rank nulls last, b.name) as lead
             from c
                 join data.live_businesses b on b.id = c.bid
                 join data.categories cat on cat.id = b.category_id
@@ -98,28 +113,48 @@ begin
                 left join data.business_ratings r on r.business_id = b.id
         )
 
-        select string_agg(
-            internal.suggestion_row(
-                plan_code => p.code,
-                business_id => r.bid,
-                slug => r.slug,
-                name => r.name,
-                category => r.cat,
-                price => r.price,
-                building => r.bname,
-                max_seconds => r.max_seconds,
-                avg_rating => r.avg_rating,
-                voters => r.names,
-                mine => r.mine,
-                can_pick => is_owner
+        select
+            string_agg(
+                internal.suggestion_row(
+                    plan_code => p.code,
+                    business_id => r.bid,
+                    slug => r.slug,
+                    name => r.name,
+                    category => r.cat,
+                    price => r.price,
+                    building => r.bname,
+                    max_seconds => r.max_seconds,
+                    avg_rating => r.avg_rating,
+                    rank => r.rank,
+                    missing_diets => r.missing_diets,
+                    over_budget => r.over_budget,
+                    other_cuisine => r.other_cuisine,
+                    voters => r.names,
+                    mine => r.mine,
+                    can_vote => p.choose_by = 'votes',
+                    can_pick => p.choose_by = 'organizer' and is_owner
+                ),
+                ''
+                order by r.ord
             ),
-            ''
-            order by r.ord
-        )
-        into items
+            min(r.bid) filter (where r.lead = 1),
+            min(r.name) filter (where r.lead = 1),
+            min(r.suits) filter (where r.rank = 1)
+        into items, leader_id, leader, top_suits
         from ranked r;
 
-        main := internal.where_to_card(p.max_walk_minutes, items, n_started);
+        main := internal.where_to_card(
+            plan_code => p.code,
+            choose_by => p.choose_by,
+            max_walk => p.max_walk_minutes,
+            items_html => items,
+            n_started => n_started,
+            suits_everyone => coalesce(top_suits >= n_people, true),
+            needs => internal.plan_needs(p.id),
+            leader_id => leader_id,
+            leader => leader,
+            can_decide => is_owner
+        );
     elsif p.status = 'decided' then
         select b.slug, b.name, c.name as category, b.building_id, bl.slug as building_slug, bl.name as building
             into dest
@@ -152,6 +187,7 @@ begin
 
         main := internal.decision_card(
             plan_code => p.code,
+            choose_by => p.choose_by,
             can_reopen => is_owner,
             slug => dest.slug,
             name => dest.name,
@@ -164,13 +200,14 @@ begin
         main := '<section class="card"><p class="text-light">This lunch was cancelled.</p></section>';
     end if;
 
-    -- What has happened, newest first
+    -- What has happened, newest first. What someone is in the mood for, and their
+    -- budget, are their own business.
     select string_agg(x.html, '' order by x.id desc)
         into activity
         from (
             select e.id, internal.describe_event(e) as html
             from data.events e
-            where e.stream = 'lunch:' || p.id
+            where e.stream = 'lunch:' || p.id and e.type <> 'ParticipantPreferencesSet'
             order by e.id desc
             limit 25
         ) x;

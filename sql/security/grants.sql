@@ -21,7 +21,7 @@ to web_anon, web_user;
 
 -- Admins add and edit places (pages: /admin/places/...).
 grant
-    insert (slug, building_id, category_id, name, level, suite, description, tags, price, phone, website, hours_note),
+    insert (slug, building_id, category_id, name, level, suite, description, tags, price, phone, website, hours_note, diets),
     update (
         slug,
         building_id,
@@ -35,14 +35,17 @@ grant
         phone,
         website,
         hours_note,
+        diets,
         version,
         deleted_at
     )
 on data.businesses to web_user;
 
+-- Not diets: someone's dietary needs are private. internal.my_diets() reads your own, and
+-- internal.lunch_suggestions only says which needs a place doesn't list, not whose they are.
 grant select (id, username, home_building_id) on data.users to web_anon, web_user;
 
-grant update (username, home_building_id) on data.users to web_user;
+grant update (username, home_building_id, diets) on data.users to web_user;
 
 -- Your own email addresses (row-level security), on the account page.
 grant select, insert (email, user_id), update (is_primary), delete on data.user_emails to web_user;

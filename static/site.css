@@ -289,8 +289,16 @@ figure[data-variant="avatar"][role="group"] > figure[data-variant="avatar"]:last
 /* Suggest an edit: the day a closed skyway reopens is asked only once It's closed is picked. */
 form:not(:has([name="problem"][value="closed"]:checked)) .closed-until { display: none; }
 
+/* Start a lunch: the place menu shows only once I'll pick is picked. */
+form:not(:has([name="choose_by"][value="organizer"]:checked)) .pick-place { display: none; }
+
 /* A lunch plan's details, edited in place: the title box keeps the title's size. */
 .plan-edit input[name="title"] { font-size: var(--text-3); font-weight: var(--font-semibold); }
+
+/* Where to?: SkywayHero's top three stand out (their badges say which is which), and a line
+   with a warning sign says what about a place doesn't suit someone. */
+.rows > li.top-pick { padding-inline: var(--space-3); background-color: var(--faint); box-shadow: inset 4px 0 0 var(--pink); }
+.misfit { display: flex; align-items: center; gap: var(--space-1); color: var(--warning); }
 
 /* Activity feed: long plans scroll inside the card. */
 .activity { max-height: 20rem; overflow-y: auto; }

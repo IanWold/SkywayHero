@@ -17,8 +17,8 @@ language sql stable as $$
             <li><strong>The map</strong><p class="mt-1">Drag the map to move it, and scroll or pinch to zoom; the + and − buttons at the bottom right zoom too. Your building is the star. Click or tap a building to see its skyway hours, the skyways it connects to and the places inside.</p></li>
             <li><strong>Search and Discover</strong><p class="mt-1">Search for a dish, a kind of store or a building. Click into the empty search box to browse restaurants, cafes, landmarks, shops, services and hotels.</p></li>
             <li><strong>Routes</strong><p class="mt-1">Use Find route on any building, place or search result, or the arrow beside the search box. When you're signed in, routes start from your building. A route goes through buildings that are open now when it can, and marks any building on the way that's closed. It never uses a skyway that's closed for repairs.</p></li>
-            <li><strong>Group lunch</strong><p class="mt-1">Start a plan and send the link to your coworkers. SkywayHero suggests places that are a fair walk for everyone; vote, pick a place and go.</p></li>
-            <li><strong>Your account</strong><p class="mt-1">Set your building in <a href="/account">My account</a>, so walking times and lunch suggestions start from there.</p></li>
+            <li><strong>Group lunch</strong><p class="mt-1">Start a plan and send the link to your coworkers. SkywayHero suggests places that are a fair walk for everyone and suit everyone's dietary needs, what they're in the mood for and their budget. Pick the place yourself, let everyone vote, or let SkywayHero pick.</p></li>
+            <li><strong>Your account</strong><p class="mt-1">Set your building and any dietary needs in <a href="/account">My account</a>, so walking times and lunch suggestions start from there. Others in a lunch see what the group needs, never whose needs they are.</p></li>
         </ul>
     </section>
 

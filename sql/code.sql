@@ -75,6 +75,7 @@ set client_min_messages = warning;
 \ir api/lunch/leave.sql
 \ir api/lunch/lunch.sql
 \ir api/lunch/reopen.sql
+\ir api/lunch/set_preferences.sql
 \ir api/lunch/set_start.sql
 \ir api/lunch/update.sql
 \ir api/lunch/vote.sql

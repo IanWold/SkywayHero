@@ -1,6 +1,7 @@
 // Walking routes through the skyways and tunnels. Which buildings a route goes through can
 // depend on the time of day (it avoids buildings that are closed now when it can), so these
-// tests check where routes start and end, and the one tunnel that is always open.
+// tests check where routes start and end, and the one tunnel that is always open. A step in a
+// building that is closed now ends with a "Closed now" badge, so they don't match a step's whole text.
 import { test, expect } from './fixtures.js';
 
 test('pick where to start and where to go', async ({ page }) => {
@@ -12,7 +13,7 @@ test('pick where to start and where to go', async ({ page }) => {
 
     await expect(page.getByRole('heading', { name: /^Route/ })).toContainText(/About \d+ min · \d+ skyways?/);
     const steps = page.locator('main ol > li');
-    await expect(steps.first()).toHaveText('Start in IDS Center');
+    await expect(steps.first()).toContainText('Start in IDS Center');
     await expect(steps.last()).toContainText('Minneapolis City Hall');
 });
 
@@ -34,5 +35,5 @@ test('signed in, a route starts from your building', async ({ newPerson }) => {
     await page.goto('/buildings/city-hall');
     await page.getByRole('link', { name: 'Find route' }).click();
     await expect(page.getByRole('combobox', { name: /^From/ })).toHaveValue('rand-tower');
-    await expect(page.locator('main ol > li').first()).toHaveText('Start in Rand Tower');
+    await expect(page.locator('main ol > li').first()).toContainText('Start in Rand Tower');
 });

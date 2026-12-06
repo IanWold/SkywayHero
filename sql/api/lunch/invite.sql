@@ -61,8 +61,19 @@ begin
         html => internal.email_html(
             heading => p.title,
             body_html => internal.tpl(
-                template => '<p>{{who}} invited you to lunch on {{when}}. Open the link to join, vote on where to go, and get a route through the skyway.</p>',
-                vals => jsonb_build_object('who', me, 'when', internal.fmt_when(p.lunch_at))
+                template =>
+                    case
+                        when p.status = 'decided'
+                            then '<p>{{who}} invited you to lunch at {{place}} on {{when}}. Open the link to join and get a route through the skyway.</p>'
+                        when p.choose_by = 'votes'
+                            then '<p>{{who}} invited you to lunch on {{when}}. Open the link to join, vote on where to go, and get a route through the skyway.</p>'
+                        else '<p>{{who}} invited you to lunch on {{when}}. Open the link to join, say what you''re in the mood for, and get a route through the skyway.</p>'
+                    end,
+                vals => jsonb_build_object(
+                    'who', me,
+                    'when', internal.fmt_when(p.lunch_at),
+                    'place', (select b.name from data.businesses b where b.id = p.decided_business_id)
+                )
             ),
             button_label => 'Join the lunch',
             button_url => origin || '/lunch/' || p.code
